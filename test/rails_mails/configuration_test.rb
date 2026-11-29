@@ -1,7 +1,13 @@
 require "test_helper"
 
 class RailsMails::ConfigurationTest < ActiveSupport::TestCase
-  teardown { RailsMails.reset_config! }
+  # Work on a fresh config so mutations never leak into the shared one.
+  setup do
+    @saved_config = RailsMails.config
+    RailsMails.reset_config!
+  end
+  # Restore the exact object so the dummy initializer's settings survive for other tests.
+  teardown { RailsMails.instance_variable_set(:@config, @saved_config) }
 
   test "defaults" do
     c = RailsMails::Configuration.new

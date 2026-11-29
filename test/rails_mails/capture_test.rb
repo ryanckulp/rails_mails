@@ -10,15 +10,10 @@ end
 
 class CaptureTest < ActiveSupport::TestCase
   setup do
-    # Other tests reset the global config, dropping the dummy initializer's value.
-    @previous_recipient_class = RailsMails.config.recipient_class
-    RailsMails.config.recipient_class = "User"
     RailsMails::MailLog.delete_all
     User.delete_all
     @user = User.create!(email: "jane@x.com", first_name: "Jane")
   end
-
-  teardown { RailsMails.config.recipient_class = @previous_recipient_class }
 
   test "delivered mail is logged with context and recipient" do
     TestMailer.welcome(@user).deliver_now
@@ -122,10 +117,31 @@ class CaptureTest < ActiveSupport::TestCase
   end
 
   test "broadcast id is captured from the mailer" do
-    ctx = RailsMails::MessageContext.new("TestMailer", "welcome", nil, 42)
-    message = Mail.new(from: "a@x.com", to: "z@x.com", subject: "B", body: "b")
-    message.instance_variable_set(:@rails_mails_context, ctx)
-    assert_equal ctx, RailsMails::MessageContext.for(message)
+    TestMailer.broadcasted(@user).deliver_now
+    assert_equal 42, RailsMails::MailLog.last.broadcast_id
+  end
+
+  test "MessageContext.for returns nil without context" do
     assert_nil RailsMails::MessageContext.for(Mail.new)
+  end
+
+  test "subclasses of a redacted mailer are redacted" do
+    CustomDeviseMailer.reset_password_instructions(@user).deliver_now
+    assert_equal "[redacted by rails_mails]", RailsMails::MailLog.sole.text_body
+  end
+
+  test "LogWriter.write records failed status and error" do
+    message = Mail.new(from: "a@x.com", to: "jane@x.com", subject: "F", body: "f")
+    log = RailsMails::LogWriter.write(message, status: "failed", error: "boom")
+    assert_equal "failed", log.status
+    assert_equal "boom", log.error
+    assert_equal log, RailsMails::MailLog.sole
+  end
+
+  test "recipient lookup failure still writes the row" do
+    with_rails_mails_config(recipient_class: "NoSuchModel") { TestMailer.welcome(@user).deliver_now }
+    log = RailsMails::MailLog.sole
+    assert_nil log.recipient
+    assert_equal "delivered", log.status
   end
 end

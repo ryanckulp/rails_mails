@@ -21,4 +21,9 @@ class TestMailer < ApplicationMailer
   def skipped(user)
     mail(to: user.email, subject: "skip") { |f| f.text { render plain: "skip" } }
   end
+
+  def broadcasted(user)
+    @rails_mails_broadcast_id = 42
+    mail(to: user.email, subject: "Broadcast") { |f| f.text { render plain: "Broadcast" } }
+  end
 end

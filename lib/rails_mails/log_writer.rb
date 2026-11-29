@@ -13,7 +13,7 @@ module RailsMails
         broadcast_id: context&.broadcast_id,
         error: error
       )
-      recipient = context&.recipient || lookup_recipient(attrs[:to])
+      recipient = context&.recipient || safe_lookup_recipient(attrs[:to])
       attrs[:recipient] = recipient if recipient
 
       log = MailLog.create!(attrs)
@@ -26,7 +26,23 @@ module RailsMails
 
     def redact?(message, context)
       config = RailsMails.config
-      Array(config.redact_mailers).include?(context&.mailer) || !!config.redact&.call(message)
+      redacted_mailer?(context&.mailer) || !!config.redact&.call(message)
+    end
+
+    # Matches by ancestry so subclasses (e.g. `class UserMailer < Devise::Mailer`) are redacted too.
+    def redacted_mailer?(name)
+      return false if name.blank?
+      klass = name.safe_constantize
+      Array(RailsMails.config.redact_mailers).any? do |configured|
+        configured.to_s == name || (klass && (parent = configured.to_s.safe_constantize) && klass <= parent)
+      end
+    end
+
+    def safe_lookup_recipient(to)
+      lookup_recipient(to)
+    rescue StandardError => e
+      Rails.error.report(e, handled: true)
+      nil
     end
 
     def lookup_recipient(to)
