@@ -25,6 +25,21 @@ class RailsMails::BroadcastTest < ActiveSupport::TestCase
     assert_equal({ "sent" => 1, "failed" => 1, "skipped" => 1 }, @broadcast.counts_by_status)
   end
 
+  test "finalize_if_done! never overwrites a status changed elsewhere" do
+    add("sent", 1)
+    stale = RailsMails::Broadcast.find(@broadcast.id)
+    RailsMails::Broadcast.where(id: @broadcast.id).update_all(status: "cancelled")
+    stale.finalize_if_done!
+    assert_equal "cancelled", @broadcast.reload.status
+  end
+
+  test "finalize_if_done! updates the in-memory status" do
+    add("sent", 1)
+    @broadcast.finalize_if_done!
+    assert_equal "sent", @broadcast.status
+    assert_not @broadcast.changed?
+  end
+
   test "stale_sending?" do
     r = add("sending", 1)
     assert_not r.stale_sending?

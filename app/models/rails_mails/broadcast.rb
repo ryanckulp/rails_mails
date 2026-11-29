@@ -11,11 +11,16 @@ module RailsMails
       recipients.group(:status).count
     end
 
+    # Flips sending -> sent once no row is pending or sending. A single conditional UPDATE,
+    # so it never overwrites a concurrent cancel or races a retry that re-queued rows.
     def finalize_if_done!
-      return unless status == "sending"
-      return if recipients.where(status: %w[pending sending]).exists?
+      unfinished = BroadcastRecipient.where(broadcast_id: id, status: %w[pending sending])
+      updated = self.class.where(id: id, status: "sending").where(unfinished.arel.exists.not)
+        .update_all(status: "sent", updated_at: Time.current)
+      return unless updated == 1
 
-      update!(status: "sent")
+      self.status = "sent"
+      clear_attribute_changes([ :status ])
     end
   end
 end
