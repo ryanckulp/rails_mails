@@ -52,6 +52,8 @@ RailsMails.configure do |config|
   # config.broadcast_skip_if = ->(recipient) { recipient.emails_off? && "emails off" }
   # Exception class names treated as permanent delivery failures (no retry).
   # config.permanent_delivery_errors = ["Postmark::InactiveRecipientError", "Postmark::ApiInputError"]
+  # Exception class names after which the provider may have accepted the mail: the recipient is left "unknown", never retried.
+  # config.ambiguous_delivery_errors = ["Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError"]
   # Attempts before a recipient is marked failed.
   # config.max_delivery_attempts = 5
 

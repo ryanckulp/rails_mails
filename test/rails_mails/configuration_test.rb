@@ -14,6 +14,7 @@ class RailsMails::ConfigurationTest < ActiveSupport::TestCase
     assert_nil c.authorize
     assert_equal 500, c.max_recipients
     assert_equal 5, c.max_delivery_attempts
+    assert_equal [ "Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError" ], c.ambiguous_delivery_errors
     assert_equal [ "Devise::Mailer" ], c.redact_mailers
     assert_equal "mail_logs", c.table_names[:mail_logs]
     assert_equal :text, c.default_view

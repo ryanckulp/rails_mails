@@ -134,21 +134,65 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
     assert_equal "failed", @row.reload.status
   end
 
-  test "transient error puts the row back to pending and re-enqueues with a wait" do
+  test "a pre-send transient error puts the row back to pending and re-enqueues with a wait" do
     freeze_time do
-      with_delivery_error(Net::ReadTimeout.new) do
+      with_delivery_error(Errno::ECONNREFUSED.new) do
         assert_enqueued_with(job: Job, args: [ @row.id ], at: 16.seconds.from_now) { Job.perform_now(@row.id) }
       end
     end
     @row.reload
     assert_equal [ "pending", 1 ], [ @row.status, @row.attempts ]
-    assert_match "Net::ReadTimeout", @row.error
+    assert_match "Errno::ECONNREFUSED", @row.error
     assert_equal 0, RailsMails::MailLog.count
     assert_equal "sending", @broadcast.reload.status
   end
 
+  test "Net::OpenTimeout (connection never established) is transient, not ambiguous" do
+    with_delivery_error(Net::OpenTimeout.new) do
+      assert_enqueued_with(job: Job, args: [ @row.id ]) { Job.perform_now(@row.id) }
+    end
+    assert_equal "pending", @row.reload.status
+  end
+
+  test "an ambiguous error leaves the row sending: no retry, no failure, no mail log" do
+    with_delivery_error(Net::ReadTimeout.new) do
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    end
+    @row.reload
+    assert_equal [ "sending", 1 ], [ @row.status, @row.attempts ]
+    assert_match(/\Aunknown outcome: Net::ReadTimeout/, @row.error)
+    assert_nil @row.mail_log_id
+    assert_equal 0, RailsMails::MailLog.count
+    assert_equal "sending", @broadcast.reload.status
+
+    Job.perform_now(@row.id)
+    assert_empty ActionMailer::Base.deliveries
+  end
+
+  test "ambiguous errors match subclasses and are configurable" do
+    with_rails_mails_config(ambiguous_delivery_errors: [ "FakePermanentError" ]) do
+      with_delivery_error(FakePermanentSubError.new("?")) { Job.perform_now(@row.id) }
+    end
+    assert_equal "sending", @row.reload.status
+  end
+
+  test "an ambiguous row keeps the broadcast sending after the rest finish" do
+    with_delivery_error(Net::WriteTimeout.new) { Job.perform_now(@row.id) }
+    Job.perform_now(@other.id)
+    assert_equal "sent", @other.reload.status
+    assert_equal "sending", @row.reload.status
+    assert_equal "sending", @broadcast.reload.status
+  end
+
+  test "permanent wins over ambiguous" do
+    with_rails_mails_config(permanent_delivery_errors: [ "Net::ReadTimeout" ]) do
+      with_delivery_error(Net::ReadTimeout.new) { Job.perform_now(@row.id) }
+    end
+    assert_equal "failed", @row.reload.status
+  end
+
   test "the re-enqueued job can claim the row and send" do
-    with_delivery_error(Net::ReadTimeout.new) { Job.perform_now(@row.id) }
+    with_delivery_error(Errno::ECONNREFUSED.new) { Job.perform_now(@row.id) }
     perform_enqueued_jobs
     assert_equal 1, ActionMailer::Base.deliveries.size
     assert_equal [ "sent", 2 ], [ @row.reload.status, @row.attempts ]
@@ -157,7 +201,7 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
   test "backoff grows with attempts" do
     @row.update_columns(attempts: 2)
     freeze_time do
-      with_delivery_error(Net::ReadTimeout.new) do
+      with_delivery_error(Errno::ECONNREFUSED.new) do
         assert_enqueued_with(job: Job, at: (3**4 + 15).seconds.from_now) { Job.perform_now(@row.id) }
       end
     end
@@ -165,7 +209,7 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
 
   test "the attempt reaching max_delivery_attempts fails the row" do
     @row.update_columns(attempts: 4)
-    with_delivery_error(Net::ReadTimeout.new) do
+    with_delivery_error(Errno::ECONNREFUSED.new) do
       assert_no_enqueued_jobs { Job.perform_now(@row.id) }
     end
     @row.reload

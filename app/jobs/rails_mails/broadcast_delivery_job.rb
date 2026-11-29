@@ -2,9 +2,12 @@ module RailsMails
   # Delivers one broadcast email. At-most-once: the job first claims its ledger row with a
   # single conditional UPDATE (pending -> sending). If nothing was claimed it exits, so a
   # duplicate, retried or late job can never send twice. A row only returns to `pending`
-  # when the mail provably was not handed off (an error raised before or by delivery),
-  # and anything that goes wrong after a successful hand-off leaves the row in `sending`
+  # after an error that means the mail was not handed off. Errors after which the provider
+  # may have accepted it (`ambiguous_delivery_errors`, e.g. a read timeout) and anything
+  # that goes wrong after a successful hand-off leave the row in `sending`
   # ("unknown - check provider") rather than risking a resend.
+  #
+  # Delivery error precedence: permanent -> failed; ambiguous -> left sending; else retried.
   #
   # No ActiveJob retry_on: retries are bookkept on the row itself.
   class BroadcastDeliveryJob < ActiveJob::Base
@@ -74,7 +77,12 @@ module RailsMails
           Rails.error.report(e, handled: true)
           return mark_sent(row, log_id)
         end
-        return handle_failure(row, e, message)
+        return handle_failure(row, e, message) if permanent?(e) || !ambiguous?(e)
+
+        # Outcome unknown: never resend and never claim it failed. Nothing is logged to
+        # mail_logs (rows there mean delivered); the row stays "sending" with the error.
+        Rails.error.report(e, handled: true)
+        return mark(row, error: "unknown outcome: #{describe(e)}")
       end
 
       mark_sent(row, message.instance_variable_get(:@rails_mails_log_id))
@@ -82,7 +90,7 @@ module RailsMails
 
     def handle_failure(row, error, message)
       Rails.error.report(error, handled: true)
-      description = "#{error.class}: #{error.message}"
+      description = describe(error)
 
       if permanent?(error) || row.attempts >= RailsMails.config.max_delivery_attempts
         log = message && LogWriter.write(message, status: "failed", error: description)
@@ -93,8 +101,21 @@ module RailsMails
       end
     end
 
+    def describe(error)
+      "#{error.class}: #{error.message}"
+    end
+
     def permanent?(error)
-      names = Array(RailsMails.config.permanent_delivery_errors).map(&:to_s)
+      matches?(error, RailsMails.config.permanent_delivery_errors)
+    end
+
+    def ambiguous?(error)
+      matches?(error, RailsMails.config.ambiguous_delivery_errors)
+    end
+
+    # Matches the error's class or any ancestor by name, so subclasses count too.
+    def matches?(error, class_names)
+      names = Array(class_names).map(&:to_s)
       error.class.ancestors.any? { |mod| mod.name && names.include?(mod.name) }
     end
 
