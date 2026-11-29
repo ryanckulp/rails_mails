@@ -1,6 +1,7 @@
 require "liquid"
 require "rails_mails/version"
 require "rails_mails/configuration"
+require "rails_mails/message_serializer"
 require "rails_mails/engine"
 
 module RailsMails
