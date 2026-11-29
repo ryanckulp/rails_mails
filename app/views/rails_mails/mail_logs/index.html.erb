@@ -1,0 +1,36 @@
+<h1>Mail logs</h1>
+
+<%= form_with url: mail_logs_path, method: :get, class: "rm-filters" do |f| %>
+  <%= f.search_field :q, value: params[:q], placeholder: "Search to / subject" %>
+  <%= f.text_field :to, value: params[:to], placeholder: "Exact address" %>
+  <%= f.select :mailer_action, @mailer_actions, { include_blank: "All mailers", selected: params[:mailer_action] } %>
+  <%= f.select :status, RailsMails::MailLog::STATUSES, { include_blank: "Any status", selected: params[:status] } %>
+  <%= f.date_field :from_date, value: params[:from_date] %>
+  <%= f.date_field :to_date, value: params[:to_date] %>
+  <%= f.submit "Filter", name: nil %>
+<% end %>
+
+<table>
+  <thead>
+    <tr><th>Time</th><th>To</th><th>Mailer#action</th><th>Subject</th><th>Status</th></tr>
+  </thead>
+  <tbody>
+    <% @logs.each do |log| %>
+      <tr>
+        <td><%= rails_mails_time(log.created_at) %></td>
+        <td><%= log.to %></td>
+        <td><%= log.mailer %>#<%= log.action %></td>
+        <td><%= link_to log.subject.presence || "(no subject)", mail_log_path(log) %></td>
+        <td><span class="<%= rails_mails_status_class(log.status) %>"><%= log.status %></span></td>
+      </tr>
+    <% end %>
+    <% if @logs.empty? %>
+      <tr><td colspan="5">No mail logged.</td></tr>
+    <% end %>
+  </tbody>
+</table>
+
+<div class="rm-pager">
+  <% if @page > 1 %><%= link_to "Previous", mail_logs_path(request.query_parameters.merge("page" => @page - 1)) %><% end %>
+  <% if @has_next %><%= link_to "Next", mail_logs_path(request.query_parameters.merge("page" => @page + 1)) %><% end %>
+</div>

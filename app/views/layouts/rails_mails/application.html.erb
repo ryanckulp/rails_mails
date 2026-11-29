@@ -1,17 +1,40 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Rails mails</title>
+  <title>Mail log</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <%= csrf_meta_tags %>
-  <%= csp_meta_tag %>
-
-  <%= yield :head %>
-
-  <%= stylesheet_link_tag    "rails_mails/application", media: "all" %>
+  <style>
+    body { font: 13px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; margin: 0; color: #222; background: #f4f4f4; }
+    nav { background: #2b2b2b; padding: 0 20px; }
+    nav a { color: #ddd; display: inline-block; padding: 10px 14px; text-decoration: none; }
+    nav a:hover { background: #444; color: #fff; }
+    main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 14px; }
+    table { border-collapse: collapse; width: 100%; background: #fff; }
+    th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+    th { background: #efefef; font-weight: 600; }
+    a { color: #1c5fa8; }
+    form.rm-filters { margin-bottom: 14px; background: #fff; padding: 10px; }
+    form.rm-filters input, form.rm-filters select { margin-right: 8px; padding: 3px; }
+    .rm-status { padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #ddd; }
+    .rm-delivered { background: #cdebd2; } .rm-suppressed { background: #f5e4b3; } .rm-failed { background: #f3c5c5; }
+    .rm-meta th { width: 160px; }
+    .rm-body { background: #fff; padding: 14px; border: 1px solid #e3e3e3; }
+    .rm-frame { width: 100%; height: 600px; border: 1px solid #e3e3e3; background: #fff; }
+    .rm-pager { margin-top: 12px; }
+  </style>
 </head>
 <body>
-
-<%= yield %>
-
+  <nav>
+    <%= link_to "Logs", mail_logs_path %>
+    <% if can_broadcast? && respond_to?(:broadcasts_path) %>
+      <%= link_to "Broadcasts", broadcasts_path %>
+    <% end %>
+    <%= link_to "Settings", settings_path %>
+  </nav>
+  <main>
+    <%= yield %>
+  </main>
 </body>
 </html>

@@ -1,0 +1,10 @@
+<h1>Settings</h1>
+<p>Effective configuration (read-only). Change it in <code>config/initializers/rails_mails.rb</code>.</p>
+<table>
+  <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+  <tbody>
+    <% @rows.each do |name, value| %>
+      <tr><td><code><%= name %></code></td><td><%= value %></td></tr>
+    <% end %>
+  </tbody>
+</table>

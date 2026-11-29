@@ -1,3 +1,3 @@
 Rails.application.routes.draw do
-  mount RailsMails::Engine => "/rails_mails"
+  mount RailsMails::Engine => "/admin/mails"
 end

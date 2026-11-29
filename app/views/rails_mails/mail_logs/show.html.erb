@@ -1,0 +1,32 @@
+<h1><%= @log.subject.presence || "(no subject)" %></h1>
+
+<table class="rm-meta">
+  <tr><th>Time</th><td><%= rails_mails_time(@log.created_at) %></td></tr>
+  <tr><th>Mailer#action</th><td><%= @log.mailer %>#<%= @log.action %></td></tr>
+  <tr><th>Status</th><td><span class="<%= rails_mails_status_class(@log.status) %>"><%= @log.status %></span><% if @log.error.present? %> <%= @log.error %><% end %></td></tr>
+  <tr><th>To</th><td><%= @log.to %></td></tr>
+  <tr><th>Cc</th><td><%= @log.cc %></td></tr>
+  <tr><th>Bcc</th><td><%= @log.bcc %></td></tr>
+  <tr><th>From</th><td><%= @log.from %></td></tr>
+  <tr><th>Reply-To</th><td><%= @log.reply_to %></td></tr>
+  <tr><th>Message-ID</th><td><%= @log.message_id %></td></tr>
+  <tr><th>Provider message ID</th><td><%= @log.provider_message_id %></td></tr>
+  <tr><th>Attachments</th><td><%= Array(@log.attachments).map { |a| "#{a["filename"]} (#{a["content_type"]})" }.join(", ") %></td></tr>
+  <tr><th>Recipient</th><td><%= rails_mails_recipient_link(@log) %></td></tr>
+  <tr><th>Broadcast</th><td><%= rails_mails_broadcast_link(@log) %></td></tr>
+</table>
+
+<p>
+  <% if RailsMails.config.html_preview %>
+    <%= link_to "Text", mail_log_path(@log, view: "text") %> |
+    <%= link_to "HTML", mail_log_path(@log, view: "html") %>
+  <% end %>
+</p>
+
+<% if @view == "html" %>
+  <%= rails_mails_iframe(@log.html_body) %>
+<% else %>
+  <div class="rm-body"><%= rails_mails_body_text(@log.text_body) %></div>
+<% end %>
+
+<p><%= link_to "Back to logs", mail_logs_path %></p>
