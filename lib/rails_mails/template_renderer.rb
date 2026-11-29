@@ -21,6 +21,7 @@ module RailsMails
 
     def variables(record)
       RailsMails.config.merge_fields.call(record).transform_keys(&:to_s)
+        .transform_values { |v| v.nil? ? nil : v.to_s }
     end
 
     private
@@ -40,6 +41,8 @@ module RailsMails
       @templates.fetch(key).render!(vars, strict_variables: true, strict_filters: true)
     rescue Liquid::Error => e
       raise Error, "#{LABELS[key]}: #{e.message}"
+    rescue StandardError => e
+      raise Error, "#{LABELS[key]}: #{e.class}: #{e.message}"
     end
   end
 end

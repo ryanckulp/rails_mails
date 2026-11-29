@@ -38,6 +38,23 @@ class RailsMails::RecipientResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "display names with several words or quoted commas" do
+    r = RailsMails::RecipientResolver.call("Jane Q Public <jane@x.com>")
+    assert_equal [ @jane.id ], r.sendable.map(&:id)
+    assert_empty r.unknown
+    r = RailsMails::RecipientResolver.call('"Doe, Jane" <jane@x.com>')
+    assert_equal [ @jane.id ], r.sendable.map(&:id)
+    assert_empty r.unknown
+    r = RailsMails::RecipientResolver.call("#{@u1.id}, Jane Q Public <jane@x.com>; b@x.com")
+    assert_equal [ @u1.id, @jane.id, @u2.id ], r.sendable.map(&:id)
+    assert_empty r.unknown
+  end
+
+  test "huge numeric token is unknown" do
+    r = RailsMails::RecipientResolver.call("99999999999999999999")
+    assert_equal [ "99999999999999999999" ], r.unknown
+  end
+
   test "blank input" do
     r = RailsMails::RecipientResolver.call(nil)
     assert_empty r.sendable

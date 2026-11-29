@@ -50,8 +50,10 @@ module RailsMails
     private
 
     def tokens
-      # "Name <addr>" -> "addr" before splitting so names with spaces don't become tokens.
-      @raw.gsub(/[^,;\s<>]*\s*<([^<>]+)>/) { Regexp.last_match(1).strip }.split(TOKEN_SPLIT).reject(&:blank?)
+      # Reduce `Display Name <addr>` (optionally quoted, e.g. "Doe, Jane" <addr>) to
+      # just the address. Names are bounded on the left by start/comma/semicolon/newline.
+      @raw.gsub(/(?:"[^"]*"\s*|[^,;\n<>"]*)<([^<>]+)>/) { " #{Regexp.last_match(1).strip} " }
+        .split(TOKEN_SPLIT).reject(&:blank?)
     end
 
     def model
