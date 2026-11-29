@@ -4,6 +4,8 @@ module RailsMails
     Result = Data.define(:sendable, :skipped, :unknown, :duplicates, :over_limit)
 
     TOKEN_SPLIT = /[\s,;]+/
+    NAME_WORD = /(?!\d+(?=[\s<,;]|\z))(?![^\s,;<>"]*@)[^\s,;<>"]+/
+    NAMED_ADDRESS = /(?<![^\s,;])(?:"[^"]*"\s*|(?:#{NAME_WORD}\s*)*)<([^<>]+)>/
 
     def self.call(raw_input)
       new(raw_input).call
@@ -50,9 +52,10 @@ module RailsMails
     private
 
     def tokens
-      # Reduce `Display Name <addr>` (optionally quoted, e.g. "Doe, Jane" <addr>) to
-      # just the address. Names are bounded on the left by start/comma/semicolon/newline.
-      @raw.gsub(/(?:"[^"]*"\s*|[^,;\n<>"]*)<([^<>]+)>/) { " #{Regexp.last_match(1).strip} " }
+      # Reduce `Display Name <addr>` to just the address. Quoted names may contain
+      # commas; unquoted names are words that are neither all-digit ids nor contain "@",
+      # so ids and emails written before a name are never swallowed.
+      @raw.gsub(NAMED_ADDRESS) { " #{Regexp.last_match(1).strip} " }
         .split(TOKEN_SPLIT).reject(&:blank?)
     end
 

@@ -50,6 +50,15 @@ class RailsMails::RecipientResolverTest < ActiveSupport::TestCase
     assert_empty r.unknown
   end
 
+  test "names never swallow preceding ids or emails" do
+    r = RailsMails::RecipientResolver.call("#{@u1.id} #{@u2.id} Jane <jane@x.com>")
+    assert_equal [ @u1.id, @u2.id, @jane.id ], r.sendable.map(&:id)
+    assert_empty r.unknown
+    r = RailsMails::RecipientResolver.call("b@x.com Jane Q <jane@x.com>")
+    assert_equal [ @u2.id, @jane.id ], r.sendable.map(&:id)
+    assert_empty r.unknown
+  end
+
   test "huge numeric token is unknown" do
     r = RailsMails::RecipientResolver.call("99999999999999999999")
     assert_equal [ "99999999999999999999" ], r.unknown
