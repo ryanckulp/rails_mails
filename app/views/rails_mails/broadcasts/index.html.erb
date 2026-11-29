@@ -1,0 +1,23 @@
+<h1>Broadcasts <%= link_to "New broadcast", new_broadcast_path, style: "font-size: 13px; margin-left: 12px;" %></h1>
+
+<table>
+  <tr><th>ID</th><th>Created</th><th>Subject</th><th>Status</th><th>Recipients</th><th>Sent</th><th>Failed</th><th>Skipped</th></tr>
+  <% @broadcasts.each do |broadcast| %>
+    <% counts = ->(status) { @counts[[ broadcast.id, status ]].to_i } %>
+    <tr>
+      <td><%= link_to "##{broadcast.id}", broadcast_path(broadcast) %></td>
+      <td><%= rails_mails_time(broadcast.created_at) %></td>
+      <td><%= broadcast.subject %></td>
+      <td><span class="<%= rails_mails_status_class(broadcast.status) %>"><%= broadcast.status %></span></td>
+      <td><%= broadcast.recipient_count %></td>
+      <td><%= counts.("sent") %></td>
+      <td><%= counts.("failed") %></td>
+      <td><%= counts.("skipped") %></td>
+    </tr>
+  <% end %>
+</table>
+
+<p class="rm-pager">
+  <% if @page > 1 %><%= link_to "Previous", broadcasts_path(page: @page - 1) %><% end %>
+  <% if @has_next %><%= link_to "Next", broadcasts_path(page: @page + 1) %><% end %>
+</p>

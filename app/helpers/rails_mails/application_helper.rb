@@ -52,7 +52,20 @@ module RailsMails
       return "-" unless log.broadcast_id
 
       label = "Broadcast ##{log.broadcast_id}"
-      respond_to?(:broadcast_path) ? link_to(label, broadcast_path(log.broadcast_id)) : label
+      can_broadcast? ? link_to(label, broadcast_path(log.broadcast_id)) : label
+    end
+
+    # Keys of merge_fields for a sample recipient, or [] when there is none.
+    def rails_mails_merge_field_names
+      klass = RailsMails.config.recipient_class.to_s.safe_constantize
+      sample = klass&.first
+      sample ? RailsMails.config.merge_fields.call(sample).keys.map(&:to_s) : []
+    rescue StandardError
+      []
+    end
+
+    def rails_mails_unknown_outcome?(row)
+      row.status == "sending" && (row.stale_sending? || row.error.to_s.start_with?("unknown outcome"))
     end
   end
 end

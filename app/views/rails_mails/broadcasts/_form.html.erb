@@ -1,0 +1,20 @@
+<p class="rm-help">For transactional notices to a specific group of users (e.g. a change to their account, plugin or device). Not for feature announcements or marketing.</p>
+
+<%= form_with url: preview_broadcasts_path, method: :post, local: true, class: "rm-form" do |f| %>
+  <p>
+    <label>From<br>
+      <%= select_tag :from, options_for_select(Array(RailsMails.config.senders), @form[:from]) %>
+    </label>
+  </p>
+  <p><label>Reply-to (optional)<br><%= text_field_tag :reply_to, @form[:reply_to], size: 50 %></label></p>
+  <p><label>Subject<br><%= text_field_tag :subject, @form[:subject], size: 80 %></label></p>
+  <p><label>Body<br><%= text_area_tag :body, @form[:body], rows: 12, cols: 80 %></label></p>
+  <% variables = rails_mails_merge_field_names %>
+  <% if variables.any? %>
+    <p class="rm-help">Available variables: <%= variables.map { |v| "{{ #{v} }}" }.join(", ") %></p>
+  <% end %>
+  <p><label>Recipients (user IDs or email addresses, separated by commas, spaces or new lines)<br>
+    <%= text_area_tag :recipients, @form[:recipients], rows: 6, cols: 80 %></label></p>
+  <% if @idempotency_key %><%= hidden_field_tag :idempotency_key, @idempotency_key, id: "preview_idempotency_key" %><% end %>
+  <p><%= submit_tag "Preview" %></p>
+<% end %>

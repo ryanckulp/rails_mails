@@ -22,18 +22,25 @@
     .rm-meta th { width: 160px; }
     .rm-body { background: #fff; padding: 14px; border: 1px solid #e3e3e3; }
     .rm-frame { width: 100%; height: 600px; border: 1px solid #e3e3e3; background: #fff; }
+    .rm-help { color: #555; }
+    .rm-error { background: #f3c5c5; padding: 6px 10px; }
+    .rm-notice { background: #cdebd2; padding: 6px 10px; }
+    .rm-preview { margin-top: 20px; }
+    .rm-sending { background: #cfe0f5; } .rm-sent { background: #cdebd2; } .rm-cancelled { background: #ddd; }
     .rm-pager { margin-top: 12px; }
   </style>
 </head>
 <body>
   <nav>
     <%= link_to "Logs", mail_logs_path %>
-    <% if can_broadcast? && respond_to?(:broadcasts_path) %>
+    <% if can_broadcast? %>
       <%= link_to "Broadcasts", broadcasts_path %>
     <% end %>
     <%= link_to "Settings", settings_path %>
   </nav>
   <main>
+    <% if flash[:notice] %><p class="rm-notice"><%= flash[:notice] %></p><% end %>
+    <% if flash[:alert] %><p class="rm-error"><%= flash[:alert] %></p><% end %>
     <%= yield %>
   </main>
 </body>

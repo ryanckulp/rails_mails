@@ -1,0 +1,56 @@
+<% resolved = @resolved %>
+<% sendable = resolved.sendable.size %>
+<% errors = @errors.to_a + @preview[:errors] %>
+<% sendable_ok = errors.empty? && !resolved.over_limit && sendable.positive? %>
+<div class="rm-preview">
+  <h2>Preview</h2>
+
+  <% if errors.any? %>
+    <ul class="rm-error">
+      <% errors.uniq.each do |error| %><li><%= error %></li><% end %>
+    </ul>
+  <% end %>
+
+  <p><strong><%= pluralize(sendable, "recipient") %></strong> will receive this.</p>
+  <% if resolved.over_limit %>
+    <p class="rm-error">Too many recipients: <%= sendable %> (max <%= RailsMails.config.max_recipients %>). Remove some and preview again.</p>
+  <% end %>
+  <% if resolved.unknown.any? %>
+    <p>Unknown (not found, will not be sent): <%= resolved.unknown.join(", ") %></p>
+  <% end %>
+  <% if resolved.duplicates.positive? %>
+    <p><%= pluralize(resolved.duplicates, "duplicate") %> ignored.</p>
+  <% end %>
+  <% if resolved.skipped.any? %>
+    <p>Skipped (<%= resolved.skipped.size %>):</p>
+    <ul>
+      <% resolved.skipped.each do |record, reason| %>
+        <li><%= record.public_send(RailsMails.config.recipient_email_attribute) %> (<%= reason %>)</li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <% if @preview[:sample] %>
+    <% subject, body = @preview[:sample] %>
+    <table class="rm-meta">
+      <tr><th>Subject</th><td><%= subject %></td></tr>
+    </table>
+    <div class="rm-body"><%= simple_format(h(body), {}, sanitize: false) %></div>
+  <% end %>
+
+  <% if sendable_ok %>
+    <%= form_with url: test_send_broadcasts_path, method: :post, local: true do %>
+      <% @form.each do |key, value| %><%= hidden_field_tag key, value, id: "test_#{key}" %><% end %>
+      <%= hidden_field_tag :idempotency_key, @idempotency_key, id: "test_idempotency_key" %>
+      <%= submit_tag "Send test to me" %>
+    <% end %>
+
+    <%= form_with url: broadcasts_path, method: :post, local: true do %>
+      <% @form.each do |key, value| %><%= hidden_field_tag key, value, id: "send_#{key}" %><% end %>
+      <%= hidden_field_tag :idempotency_key, @idempotency_key, id: "send_idempotency_key" %>
+      <p><label>Type <%= sendable %> to send to <%= sendable %> people<br>
+        <%= text_field_tag :confirm_count, nil, autocomplete: "off", size: 6 %></label></p>
+      <%= submit_tag "Send" %>
+    <% end %>
+  <% end %>
+</div>
