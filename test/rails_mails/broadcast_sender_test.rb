@@ -163,6 +163,21 @@ class RailsMails::BroadcastSenderTest < ActiveSupport::TestCase
     assert_equal 2, broadcast.recipients.where(status: "pending").count
   end
 
+  test "preview validates like create! minus key and count, and writes nothing" do
+    result = Sender.preview(params: params(idempotency_key: "", confirm_count: ""))
+    assert_empty result.errors
+    assert_equal [ "Hi Ann", "Hello Ann" ], result.sample
+    assert_equal 2, result.resolved.sendable.size
+    assert_equal 0, RailsMails::Broadcast.count
+    assert_no_enqueued_jobs
+
+    assert_match(/reply-to/i, Sender.preview(params: params(reply_to: "not an <address")).errors.join)
+    assert_match(/senders/i, Sender.preview(params: params(from: "x@y.com")).errors.join)
+    assert_match(/too many/i, with_rails_mails_config(max_recipients: 1) { Sender.preview(params: params).errors.join })
+    assert_nil Sender.preview(params: params(body: "{{ nope }}")).sample
+    assert Sender.preview(params: params(body: "{{ nope }}")).errors.any?
+  end
+
   test "cancel! cancels pending rows and the broadcast" do
     broadcast = Sender.create!(params: params, admin: @admin)
     Sender.cancel!(broadcast)

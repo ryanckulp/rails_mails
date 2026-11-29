@@ -162,7 +162,47 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :unprocessable_entity
     assert_match "Confirmation count does not match", response.body
+    assert_select "input[type=submit][value=Send]"
+    assert_select "input[name=confirm_count]"
     assert_select "input[name=idempotency_key][value=k3]", minimum: 1
+  end
+
+  test "reusing a key redirects with an already-submitted notice" do
+    post "/admin/mails/broadcasts", params: form(idempotency_key: "k5", confirm_count: "2")
+    post "/admin/mails/broadcasts", params: form(idempotency_key: "k5", confirm_count: "2")
+    follow_redirect!
+    assert_match "already submitted", response.body
+    assert_equal 1, B.count
+  end
+
+  test "preview validates reply-to like create" do
+    post "/admin/mails/broadcasts/preview", params: form(reply_to: "not an email")
+    assert_match "Reply-to", response.body
+    assert_select "input[type=submit][value=Send]", count: 0
+  end
+
+  test "extra params do not trip unpermitted-parameter raising" do
+    original = ActionController::Parameters.action_on_unpermitted_parameters
+    ActionController::Parameters.action_on_unpermitted_parameters = :raise
+    post "/admin/mails/broadcasts/preview", params: form(commit: "Preview", authenticity_token: "x")
+    assert_response :success
+  ensure
+    ActionController::Parameters.action_on_unpermitted_parameters = original
+  end
+
+  test "index shows pending and cancelled counts" do
+    b = make_broadcast
+    make_row(b, "pending")
+    make_row(b, "cancelled")
+    get "/admin/mails/broadcasts"
+    assert_match "pending: 1", response.body
+    assert_match "cancelled: 1", response.body
+  end
+
+  test "show renders body as plain text without bolding" do
+    b = make_broadcast(body: "a **b**\nc")
+    get "/admin/mails/broadcasts/#{b.id}"
+    assert_match "a **b**<br>c", response.body
   end
 
   test "test_send delivers to the admin and creates no broadcast" do

@@ -1,7 +1,7 @@
 <h1>Broadcasts <%= link_to "New broadcast", new_broadcast_path, style: "font-size: 13px; margin-left: 12px;" %></h1>
 
 <table>
-  <tr><th>ID</th><th>Created</th><th>Subject</th><th>Status</th><th>Recipients</th><th>Sent</th><th>Failed</th><th>Skipped</th></tr>
+  <tr><th>ID</th><th>Created</th><th>Subject</th><th>Status</th><th>Recipients</th><th>Counts</th></tr>
   <% @broadcasts.each do |broadcast| %>
     <% counts = ->(status) { @counts[[ broadcast.id, status ]].to_i } %>
     <tr>
@@ -10,9 +10,7 @@
       <td><%= broadcast.subject %></td>
       <td><span class="<%= rails_mails_status_class(broadcast.status) %>"><%= broadcast.status %></span></td>
       <td><%= broadcast.recipient_count %></td>
-      <td><%= counts.("sent") %></td>
-      <td><%= counts.("failed") %></td>
-      <td><%= counts.("skipped") %></td>
+      <td><%= RailsMails::BroadcastRecipient::STATUSES.filter_map { |st| "#{st}: #{counts.(st)}" if counts.(st).positive? }.join(", ") %></td>
     </tr>
   <% end %>
 </table>

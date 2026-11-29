@@ -6,6 +6,11 @@ module RailsMails
       escaped.gsub(/\r\n|\r|\n/, "<br>").html_safe
     end
 
+    # Plaintext with line breaks; escaped, no formatting.
+    def rails_mails_plain_text(text)
+      ERB::Util.html_escape(text.to_s).gsub(/\r\n|\r|\n/, "<br>").html_safe
+    end
+
     def rails_mails_iframe(html)
       doc = html.to_s
       if RailsMails.config.block_remote_images

@@ -10,11 +10,11 @@
   <tr><th>Counts</th><td><%= @counts.sort.map { |status, n| "#{status}: #{n}" }.join(", ") %></td></tr>
 </table>
 
-<div class="rm-body"><%= rails_mails_body_text(@broadcast.body) %></div>
+<div class="rm-body"><%= rails_mails_plain_text(@broadcast.body) %></div>
 
 <p>
   <% if @broadcast.status == "sending" %>
-    <%= button_to "Cancel", cancel_broadcast_path(@broadcast), method: :post, form: { style: "display: inline", data: { turbo_confirm: "Cancel this broadcast?" } } %>
+    <%= button_to "Cancel", cancel_broadcast_path(@broadcast), method: :post, form: { style: "display: inline", onsubmit: "return confirm('Cancel this broadcast?')" } %>
   <% end %>
   <% if @counts["failed"].to_i.positive? && @broadcast.status != "cancelled" %>
     <%= button_to "Retry failed", retry_failed_broadcast_path(@broadcast), method: :post, form: { style: "display: inline" } %>

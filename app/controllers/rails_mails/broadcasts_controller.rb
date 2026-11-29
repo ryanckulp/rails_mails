@@ -30,7 +30,11 @@ module RailsMails
       broadcast = BroadcastSender.create!(params: form_params.merge(
         idempotency_key: @idempotency_key, confirm_count: params[:confirm_count]
       ), admin: rails_mails_admin)
-      redirect_to broadcast_path(broadcast)
+      if broadcast.previously_new_record?
+        redirect_to broadcast_path(broadcast)
+      else
+        redirect_to broadcast_path(broadcast), notice: "This broadcast was already submitted — showing the original."
+      end
     rescue BroadcastSender::Invalid => e
       @errors = e.errors
       build_preview
@@ -80,27 +84,15 @@ module RailsMails
     end
 
     def form_params
-      params.permit(*FORM_FIELDS).to_h.symbolize_keys
+      params.slice(*FORM_FIELDS).permit(*FORM_FIELDS).to_h.symbolize_keys
     end
 
-    # Read-only: resolves recipients and renders the first one. Creates nothing.
+    # Read-only: validates exactly as create! would. Creates nothing.
     def build_preview
       @errors ||= []
-      @preview = { errors: [], sample: nil }
-      @preview[:errors] << "Choose a sender" unless Array(RailsMails.config.senders).include?(@form[:from])
-      @preview[:errors] << "Subject can't be blank" if @form[:subject].to_s.strip.empty?
-      @preview[:errors] << "Body can't be blank" if @form[:body].to_s.strip.empty?
-      renderer = TemplateRenderer.new(subject: @form[:subject], body: @form[:body])
-      @preview[:errors].concat(renderer.errors)
-      @resolved = RecipientResolver.call(@form[:recipients])
-      @preview[:errors] << "No recipients to send to" if @resolved.sendable.empty?
-      if @preview[:errors].empty? && !@resolved.over_limit
-        begin
-          @preview[:sample] = renderer.render(@resolved.sendable.first)
-        rescue StandardError => e
-          @preview[:errors] << e.message
-        end
-      end
+      result = BroadcastSender.preview(params: @form)
+      @preview = { errors: result.errors, sample: result.sample }
+      @resolved = result.resolved || RecipientResolver::Result.new(sendable: [], skipped: [], unknown: [], duplicates: 0, over_limit: false)
     end
   end
 end

@@ -13,6 +13,8 @@ module RailsMails
 
     MAX_RENDER_ERRORS = 3
 
+    Preview = Data.define(:errors, :resolved, :renderer, :sample)
+
     class << self
       def create!(params:, admin:)
         attrs = normalize(params)
@@ -42,6 +44,30 @@ module RailsMails
 
         BroadcastFanoutJob.perform_later(broadcast.id)
         broadcast
+      end
+
+      # Same validation as create! minus idempotency_key/confirm_count. Writes nothing.
+      def preview(params:)
+        attrs = normalize(params)
+        errors, resolved, renderer = check(attrs)
+        sample = nil
+        if resolved
+          sendable = resolved.sendable
+          if resolved.over_limit
+            errors << "Too many recipients: #{sendable.size} (max #{RailsMails.config.max_recipients})"
+          elsif renderer.errors.empty?
+            errors.concat(render_errors(renderer, sendable))
+            if errors.empty?
+              sample = begin
+                renderer.render(sendable.first)
+              rescue StandardError => e
+                errors << e.message
+                nil
+              end
+            end
+          end
+        end
+        Preview.new(errors: errors, resolved: resolved, renderer: renderer, sample: sample)
       end
 
       def cancel!(broadcast)

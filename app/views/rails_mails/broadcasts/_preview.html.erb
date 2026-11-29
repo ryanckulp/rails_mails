@@ -1,13 +1,13 @@
 <% resolved = @resolved %>
 <% sendable = resolved.sendable.size %>
-<% errors = @errors.to_a + @preview[:errors] %>
+<% errors = @preview[:errors] %>
 <% sendable_ok = errors.empty? && !resolved.over_limit && sendable.positive? %>
 <div class="rm-preview">
   <h2>Preview</h2>
 
-  <% if errors.any? %>
+  <% if @errors.present? || errors.any? %>
     <ul class="rm-error">
-      <% errors.uniq.each do |error| %><li><%= error %></li><% end %>
+      <% (@errors.to_a + errors).uniq.each do |error| %><li><%= error %></li><% end %>
     </ul>
   <% end %>
 
@@ -35,7 +35,7 @@
     <table class="rm-meta">
       <tr><th>Subject</th><td><%= subject %></td></tr>
     </table>
-    <div class="rm-body"><%= simple_format(h(body), {}, sanitize: false) %></div>
+    <div class="rm-body"><%= rails_mails_plain_text(body) %></div>
   <% end %>
 
   <% if sendable_ok %>
