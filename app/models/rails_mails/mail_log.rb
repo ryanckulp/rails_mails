@@ -15,6 +15,14 @@ module RailsMails
       mailer, action = value.to_s.split("#", 2)
       where(mailer: mailer, action: action)
     }
+    # Exact address within the ", "-joined `to` column; portable across databases.
+    scope :to_address, ->(address) {
+      a = address.to_s.strip.downcase
+      col = "LOWER(#{quoted_column(:to)})"
+      esc = sanitize_sql_like(a, "!")
+      where("#{col} = :a OR #{col} LIKE :first ESCAPE '!' OR #{col} LIKE :last ESCAPE '!' OR #{col} LIKE :mid ESCAPE '!'",
+            a: a, first: "#{esc}, %", last: "%, #{esc}", mid: "%, #{esc}, %")
+    }
     scope :with_status, ->(status) { where(status: status) }
     scope :between, ->(from_date, to_date) {
       where(created_at: from_date.to_date.beginning_of_day..to_date.to_date.end_of_day)

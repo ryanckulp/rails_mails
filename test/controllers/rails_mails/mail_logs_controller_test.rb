@@ -43,6 +43,22 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Substring", response.body
   end
 
+  test "to filter treats underscore literally" do
+    make_log(subject: "Under", to: "a_b@x.com")
+    make_log(subject: "Wild", to: "axb@x.com")
+    get "/admin/mails/mail_logs", params: { to: "a_b@x.com" }
+    assert_match "Under", response.body
+    assert_no_match "Wild", response.body
+  end
+
+  test "bad page params do not 500" do
+    make_log
+    [ "page[]=1", "page[a]=1", "page=99999999999999999999", "page=-3" ].each do |q|
+      get "/admin/mails/mail_logs?#{q}"
+      assert_response :success
+    end
+  end
+
   test "date filters apply and invalid dates are ignored" do
     make_log(subject: "Old row", created_at: Time.zone.parse("2020-01-05 12:00"))
     make_log(subject: "New row")
@@ -61,6 +77,7 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", 50
     get "/admin/mails/mail_logs", params: { page: 2 }
     assert_select "tbody tr", 1
+    assert_select "tbody td", text: /No mail logged/, count: 0
     assert_select "a", text: /Next/, count: 0
   end
 
@@ -78,6 +95,14 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     with_rails_mails_config(block_remote_images: true) do
       get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
       assert_includes response.body, "Content-Security-Policy"
+    end
+  end
+
+  test "csp meta goes inside head when present" do
+    log = make_log(html_body: "<!DOCTYPE html><html><head><title>t</title></head><body>x</body></html>")
+    with_rails_mails_config(block_remote_images: true) do
+      get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
+      assert_match(/srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta http-equiv/, response.body)
     end
   end
 

@@ -3,13 +3,13 @@ module RailsMails
     def index
       logs = MailLog.order(created_at: :desc, id: :desc)
       logs = logs.search(params[:q]) if params[:q].present?
-      logs = logs.where(contains_address_sql, ",#{params[:to].to_s.downcase.delete(' ')},") if params[:to].present?
+      logs = logs.to_address(params[:to]) if params[:to].present?
       logs = logs.for_mailer_action(params[:mailer_action]) if params[:mailer_action].present?
       logs = logs.with_status(params[:status]) if MailLog::STATUSES.include?(params[:status])
       from, to = parse_date(params[:from_date]), parse_date(params[:to_date])
       logs = logs.where(created_at: from.beginning_of_day..) if from
       logs = logs.where(created_at: ..to.end_of_day) if to
-      @page = [ params[:page].to_i, 1 ].max
+      @page = params[:page].to_s.to_i.clamp(1, 10_000)
       @logs, @has_next = helpers.rails_mails_pagination(logs, @page)
       @mailer_actions = MailLog.distinct.order(:mailer, :action).pluck(:mailer, :action).map { |m, a| "#{m}##{a}" }
     end
@@ -21,11 +21,6 @@ module RailsMails
     end
 
     private
-
-    def contains_address_sql
-      col = MailLog.quoted_column(:to)
-      "(',' || REPLACE(LOWER(#{col}), ' ', '') || ',') LIKE ('%' || ? || '%')"
-    end
 
     def parse_date(value)
       value.present? ? Date.iso8601(value.to_s) : nil

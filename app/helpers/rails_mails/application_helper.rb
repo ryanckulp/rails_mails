@@ -8,7 +8,10 @@ module RailsMails
 
     def rails_mails_iframe(html)
       doc = html.to_s
-      doc = %(<meta http-equiv="Content-Security-Policy" content="img-src data:">) + doc if RailsMails.config.block_remote_images
+      if RailsMails.config.block_remote_images
+        meta = %(<meta http-equiv="Content-Security-Policy" content="img-src data:">)
+        doc = doc.match?(/<head[^>]*>/i) ? doc.sub(/(<head[^>]*>)/i) { "#{$1}#{meta}" } : meta + doc
+      end
       tag.iframe(sandbox: "", srcdoc: doc, class: "rm-frame", title: "Email HTML preview")
     end
 
@@ -31,6 +34,8 @@ module RailsMails
       return "-" if log.recipient_type.blank?
 
       label = "#{log.recipient_type} ##{log.recipient_id}"
+      return label unless log.recipient_type.safe_constantize
+
       record = log.recipient
       return "#{label} (deleted)" if record.nil?
 
@@ -39,7 +44,7 @@ module RailsMails
       rescue NoMethodError, ActionController::UrlGenerationError
         label
       end
-    rescue NameError, ActiveRecord::ActiveRecordError
+    rescue ActiveRecord::ActiveRecordError
       "#{label} (deleted)"
     end
 
