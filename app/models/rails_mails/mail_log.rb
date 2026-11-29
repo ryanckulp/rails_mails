@@ -1,0 +1,40 @@
+module RailsMails
+  class MailLog < ApplicationRecord
+    self.table_name = RailsMails.config.table_names.fetch(:mail_logs)
+
+    STATUSES = %w[delivered suppressed failed].freeze
+
+    belongs_to :recipient, polymorphic: true, optional: true
+    belongs_to :broadcast, class_name: "RailsMails::Broadcast", optional: true
+
+    scope :search, ->(q) {
+      like = "%#{sanitize_sql_like(q.to_s.downcase)}%"
+      where("LOWER(#{quoted_column(:to)}) LIKE :q OR LOWER(#{quoted_column(:subject)}) LIKE :q", q: like)
+    }
+    scope :for_mailer_action, ->(value) {
+      mailer, action = value.to_s.split("#", 2)
+      where(mailer: mailer, action: action)
+    }
+    scope :with_status, ->(status) { where(status: status) }
+    scope :between, ->(from_date, to_date) {
+      where(created_at: from_date.to_date.beginning_of_day..to_date.to_date.end_of_day)
+    }
+
+    def self.quoted_column(name)
+      "#{quoted_table_name}.#{connection.quote_column_name(name)}"
+    end
+
+    def self.sent?(to:, mailer:, action:, since:)
+      address = to.to_s.downcase
+      pattern = "%#{sanitize_sql_like(address)}%"
+      where(mailer: mailer, action: action, created_at: since..)
+        .where("LOWER(#{quoted_column(:to)}) LIKE ?", pattern)
+        .any? { |log| log.to.to_s.downcase.split(",").map(&:strip).include?(address) }
+    end
+
+    # Rows are immutable once written.
+    def readonly?
+      persisted? || super
+    end
+  end
+end
