@@ -25,4 +25,13 @@ class RailsMails::MailLogTest < ActiveSupport::TestCase
     assert_includes RailsMails::MailLog.between(Date.current, Date.current), log
     assert_empty RailsMails::MailLog.with_status("failed")
   end
+
+  test "sent? and search handle underscore and percent in addresses" do
+    log = create_log(to: "john_doe@x.com")
+    assert RailsMails::MailLog.sent?(to: "john_doe@x.com", mailer: "UserMailer", action: "welcome", since: 1.day.ago)
+    assert_not RailsMails::MailLog.sent?(to: "johnXdoe@x.com", mailer: "UserMailer", action: "welcome", since: 1.day.ago)
+    assert_includes RailsMails::MailLog.search("john_doe"), log
+    assert_empty RailsMails::MailLog.search("johnXdoe")
+    assert_empty RailsMails::MailLog.search("%")
+  end
 end

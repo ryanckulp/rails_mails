@@ -8,8 +8,8 @@ module RailsMails
     belongs_to :broadcast, class_name: "RailsMails::Broadcast", optional: true
 
     scope :search, ->(q) {
-      like = "%#{sanitize_sql_like(q.to_s.downcase)}%"
-      where("LOWER(#{quoted_column(:to)}) LIKE :q OR LOWER(#{quoted_column(:subject)}) LIKE :q", q: like)
+      like = "%#{sanitize_sql_like(q.to_s.downcase, "!")}%"
+      where("LOWER(#{quoted_column(:to)}) LIKE :q ESCAPE '!' OR LOWER(#{quoted_column(:subject)}) LIKE :q ESCAPE '!'", q: like)
     }
     scope :for_mailer_action, ->(value) {
       mailer, action = value.to_s.split("#", 2)
@@ -26,10 +26,11 @@ module RailsMails
 
     def self.sent?(to:, mailer:, action:, since:)
       address = to.to_s.downcase
-      pattern = "%#{sanitize_sql_like(address)}%"
+      pattern = "%#{sanitize_sql_like(address, "!")}%"
       where(mailer: mailer, action: action, created_at: since..)
-        .where("LOWER(#{quoted_column(:to)}) LIKE ?", pattern)
-        .any? { |log| log.to.to_s.downcase.split(",").map(&:strip).include?(address) }
+        .where("LOWER(#{quoted_column(:to)}) LIKE ? ESCAPE '!'", pattern)
+        .pluck(:to)
+        .any? { |value| value.to_s.downcase.split(",").map(&:strip).include?(address) }
     end
 
     # Rows are immutable once written.
