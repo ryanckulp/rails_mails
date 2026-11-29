@@ -1,0 +1,131 @@
+require "test_helper"
+
+class RaisingDelivery
+  def initialize(_settings = {}); end
+
+  def deliver!(_mail)
+    raise "smtp down"
+  end
+end
+
+class CaptureTest < ActiveSupport::TestCase
+  setup do
+    # Other tests reset the global config, dropping the dummy initializer's value.
+    @previous_recipient_class = RailsMails.config.recipient_class
+    RailsMails.config.recipient_class = "User"
+    RailsMails::MailLog.delete_all
+    User.delete_all
+    @user = User.create!(email: "jane@x.com", first_name: "Jane")
+  end
+
+  teardown { RailsMails.config.recipient_class = @previous_recipient_class }
+
+  test "delivered mail is logged with context and recipient" do
+    TestMailer.welcome(@user).deliver_now
+    log = RailsMails::MailLog.sole
+    assert_equal "TestMailer", log.mailer
+    assert_equal "welcome", log.action
+    assert_equal "delivered", log.status
+    assert_equal @user, log.recipient
+    assert_equal "Welcome", log.subject
+    assert_equal "Hello Jane", log.text_body
+  end
+
+  test "sets the log id on the message" do
+    message = TestMailer.welcome(@user).deliver_now
+    assert_equal RailsMails::MailLog.sole.id, message.instance_variable_get(:@rails_mails_log_id)
+  end
+
+  test "perform_deliveries false logs suppressed" do
+    TestMailer.switched_off(@user).deliver_now
+    assert_equal "suppressed", RailsMails::MailLog.sole.status
+  end
+
+  test "suppressed is skipped when log_suppressed is false" do
+    with_rails_mails_config(log_suppressed: false) { TestMailer.switched_off(@user).deliver_now }
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "Devise::Mailer bodies are redacted but subject kept" do
+    Devise::Mailer.reset_password_instructions(@user).deliver_now
+    log = RailsMails::MailLog.sole
+    assert_equal "[redacted by rails_mails]", log.text_body
+    assert_equal "Reset password", log.subject
+  end
+
+  test "redact lambda redacts" do
+    with_rails_mails_config(redact: ->(m) { m.subject == "Welcome" }) { TestMailer.welcome(@user).deliver_now }
+    assert_equal "[redacted by rails_mails]", RailsMails::MailLog.sole.text_body
+  end
+
+  test "exclude lambda skips logging" do
+    with_rails_mails_config(exclude: ->(m) { m.subject == "skip" }) { TestMailer.skipped(@user).deliver_now }
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "explicit recipient wins" do
+    other = User.create!(email: "other@x.com", first_name: "Other")
+    TestMailer.explicit(@user, other).deliver_now
+    assert_equal other, RailsMails::MailLog.sole.recipient
+  end
+
+  test "recipient lookup is case-insensitive and handles display names" do
+    TestMailer.to_named("Jane <JANE@x.com>").deliver_now
+    assert_equal @user, RailsMails::MailLog.sole.recipient
+  end
+
+  test "no recipient lookup with multiple to addresses" do
+    TestMailer.to_named("jane@x.com, other@x.com").deliver_now
+    assert_nil RailsMails::MailLog.sole.recipient
+  end
+
+  test "delivery method that raises writes no row and propagates" do
+    ActionMailer::Base.add_delivery_method :rails_mails_raising, RaisingDelivery
+    original = ActionMailer::Base.delivery_method
+    ActionMailer::Base.delivery_method = :rails_mails_raising
+    begin
+      assert_raises(RuntimeError) { TestMailer.welcome(@user).deliver_now }
+    ensure
+      ActionMailer::Base.delivery_method = original
+    end
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "database failure never breaks delivery" do
+    RailsMails::MailLog.stub(:create!, ->(*) { raise "db down" }) do
+      assert_nothing_raised { TestMailer.welcome(@user).deliver_now }
+    end
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "serializer failure never breaks delivery" do
+    RailsMails::MessageSerializer.stub(:call, ->(*, **) { raise "boom" }) do
+      assert_nothing_raised { TestMailer.welcome(@user).deliver_now }
+    end
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "raw Mail deliver is logged with no mailer" do
+    mail = Mail.new(from: "a@x.com", to: "jane@x.com", subject: "Raw", body: "raw body")
+    mail.delivery_method :test
+    mail.deliver
+    log = RailsMails::MailLog.sole
+    assert_nil log.mailer
+    assert_equal "Raw", log.subject
+  end
+
+  test "install_capture! is idempotent" do
+    RailsMails::Engine.install_capture!
+    RailsMails::Engine.install_capture!
+    TestMailer.welcome(@user).deliver_now
+    assert_equal 1, RailsMails::MailLog.count
+  end
+
+  test "broadcast id is captured from the mailer" do
+    ctx = RailsMails::MessageContext.new("TestMailer", "welcome", nil, 42)
+    message = Mail.new(from: "a@x.com", to: "z@x.com", subject: "B", body: "b")
+    message.instance_variable_set(:@rails_mails_context, ctx)
+    assert_equal ctx, RailsMails::MessageContext.for(message)
+    assert_nil RailsMails::MessageContext.for(Mail.new)
+  end
+end
