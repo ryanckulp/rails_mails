@@ -31,7 +31,9 @@ module RailsMails
           if sendable.any? && attrs[:confirm_count].to_s.strip.to_i != sendable.size
             errors << "Confirmation count does not match: type #{sendable.size} to send to #{sendable.size} people"
           end
-          errors.concat(render_errors(renderer, sendable)) if renderer && renderer.errors.empty?
+          if renderer && renderer.errors.empty? && !resolved.over_limit
+            errors.concat(render_errors(renderer, sendable))
+          end
         end
         raise Invalid.new(errors) if errors.any?
 
@@ -53,11 +55,17 @@ module RailsMails
       end
 
       def retry_failed!(broadcast)
+        cancelled = Invalid.new([ "Broadcast was cancelled; failed recipients can't be retried" ])
+        raise cancelled if Broadcast.where(id: broadcast.id).pick(:status) == "cancelled"
+
         now = Time.current
         requeued = Broadcast.transaction do
           count = BroadcastRecipient.where(broadcast_id: broadcast.id, status: "failed")
             .update_all(status: "pending", attempts: 0, error: nil, updated_at: now)
-          Broadcast.where(id: broadcast.id).update_all(status: "sending", updated_at: now) if count.positive?
+          if count.positive? &&
+              Broadcast.where(id: broadcast.id).where.not(status: "cancelled").update_all(status: "sending", updated_at: now) != 1
+            raise cancelled # rolls the rows back too
+          end
           count
         end
         BroadcastFanoutJob.perform_later(broadcast.id) if requeued.positive?
@@ -77,8 +85,12 @@ module RailsMails
         rescue StandardError => e # TemplateRenderer::Error, or a raising merge_fields lambda
           raise Invalid.new([ e.message ])
         end
-        BroadcastMailer.compose(to: to, from: attrs[:from], reply_to: attrs[:reply_to].to_s.strip.presence,
-                                subject: subject, body: body).deliver_now
+        begin
+          BroadcastMailer.compose(to: to, from: attrs[:from], reply_to: attrs[:reply_to].to_s.strip.presence,
+                                  subject: subject, body: body).deliver_now
+        rescue StandardError => e
+          raise Invalid.new([ "Test send failed: #{e.class}: #{e.message}" ])
+        end
       end
 
       private

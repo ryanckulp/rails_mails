@@ -257,6 +257,77 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
     ScriptedDelivery.after_accept = nil
   end
 
+  test "a host deliver.action_mailer subscriber raising after an accepted send never resends" do
+    subscriber = ActiveSupport::Notifications.subscribe("deliver.action_mailer") { raise "subscriber boom" }
+    begin
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
+    assert_equal 1, ActionMailer::Base.deliveries.size
+    @row.reload
+    assert_equal "sent", @row.status
+    Job.perform_now(@row.id)
+    assert_equal 1, ActionMailer::Base.deliveries.size
+  end
+
+  test "a host Mail observer registered before ours raising after an accepted send never resends" do
+    observer = Object.new
+    def observer.delivered_email(_mail) = raise("observer boom")
+    Mail.class_variable_get(:@@delivery_notification_observers).unshift(observer)
+    begin
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    ensure
+      Mail.unregister_observer(observer)
+    end
+    assert_equal 1, ActionMailer::Base.deliveries.size
+    assert_equal "sent", @row.reload.status
+    assert_equal 0, RailsMails::MailLog.count
+  end
+
+  test "perform_deliveries = false from a host interceptor fails the row as suppressed, no retry" do
+    interceptor = Object.new
+    def interceptor.delivering_email(mail) = mail.perform_deliveries = false
+    Mail.register_interceptor(interceptor)
+    begin
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    ensure
+      Mail.unregister_interceptor(interceptor)
+    end
+    assert_empty ActionMailer::Base.deliveries
+    @row.reload
+    assert_equal [ "failed", "suppressed by host (perform_deliveries = false)" ], [ @row.status, @row.error ]
+    log = RailsMails::MailLog.sole
+    assert_equal "suppressed", log.status
+    assert_equal log.id, @row.mail_log_id
+  end
+
+  test "a failed claim still finalizes the broadcast" do
+    @row.update_columns(status: "sent")
+    @other.update_columns(status: "sent")
+    Job.perform_now(@row.id)
+    assert_equal "sent", @broadcast.reload.status
+  end
+
+  test "an error loading the row after the claim fails it (nothing was handed off)" do
+    RailsMails::BroadcastRecipient.stub(:find, ->(*) { raise ActiveRecord::ConnectionNotEstablished, "db blip" }) do
+      Job.perform_now(@row.id)
+    end
+    assert_empty ActionMailer::Base.deliveries
+    @row.reload
+    assert_equal "failed", @row.status
+    assert_match "db blip", @row.error
+  end
+
+  test "an error looking up the recipient fails the row (nothing was handed off)" do
+    User.stub(:find_by, ->(*) { raise ActiveRecord::ConnectionNotEstablished, "db blip" }) do
+      Job.perform_now(@row.id)
+    end
+    assert_empty ActionMailer::Base.deliveries
+    assert_equal "failed", @row.reload.status
+    assert_match "db blip", @row.error
+  end
+
   test "cancel then perform sends nothing" do
     RailsMails::BroadcastSender.cancel!(@broadcast)
     assert_equal [ "cancelled", "cancelled" ], [ @row.reload.status, @other.reload.status ]

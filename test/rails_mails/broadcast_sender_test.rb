@@ -1,5 +1,13 @@
 require "test_helper"
 
+class SenderRaisingDelivery
+  def initialize(_settings = {}); end
+
+  def deliver!(_mail)
+    raise "smtp down"
+  end
+end
+
 class RailsMails::BroadcastSenderTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
@@ -191,6 +199,19 @@ class RailsMails::BroadcastSenderTest < ActiveSupport::TestCase
     assert_equal "sent", broadcast.reload.status
   end
 
+  test "retry_failed! refuses a cancelled broadcast" do
+    broadcast = Sender.create!(params: params, admin: @admin)
+    clear_enqueued_jobs
+    row = broadcast.recipients.find_by!(recipient_id: @a.id)
+    row.update_columns(status: "failed")
+    Sender.cancel!(broadcast)
+    error = assert_raises(Sender::Invalid) { Sender.retry_failed!(broadcast) }
+    assert_match(/cancelled/, error.message)
+    assert_equal "cancelled", broadcast.reload.status
+    assert_equal "failed", row.reload.status
+    assert_no_enqueued_jobs
+  end
+
   test "retry_failed! with nothing failed does nothing" do
     broadcast = Sender.create!(params: params, admin: @admin)
     drain_jobs
@@ -207,6 +228,23 @@ class RailsMails::BroadcastSenderTest < ActiveSupport::TestCase
     assert_equal "Hello Ann", mail.body.decoded
     assert_equal 0, RailsMails::Broadcast.count
     assert_nil RailsMails::MailLog.sole.broadcast_id
+  end
+
+  test "send_test! turns delivery errors into Invalid" do
+    ActionMailer::Base.add_delivery_method :rails_mails_sender_raising, SenderRaisingDelivery
+    original = ActionMailer::Base.delivery_method
+    ActionMailer::Base.delivery_method = :rails_mails_sender_raising
+    error = assert_raises(Sender::Invalid) { Sender.send_test!(params: params, admin: @admin) }
+    assert_match(/Test send failed: RuntimeError: smtp down/, error.message)
+  ensure
+    ActionMailer::Base.delivery_method = original
+  end
+
+  test "over the limit skips rendering every recipient" do
+    calls = 0
+    fields = ->(u) { calls += 1; { "first_name" => u.first_name } }
+    with_rails_mails_config(max_recipients: 1, merge_fields: fields) { assert_invalid(/too many/i) }
+    assert_equal 0, calls
   end
 
   test "send_test! validates from and templates" do
