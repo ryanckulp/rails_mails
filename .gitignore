@@ -1,1 +1,14 @@
 .superpowers/
+/.bundle/
+/doc/
+/log/*.log
+/pkg/
+/tmp/
+/test/dummy/db/*.sqlite3
+/test/dummy/db/*.sqlite3-*
+/test/dummy/log/*.log
+/test/dummy/storage/
+/test/dummy/tmp/
+/test/dummy/.byebug_history
+/Gemfile.lock
+/gemfiles/*.lock
