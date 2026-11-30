@@ -59,6 +59,9 @@ RailsMails.configure do |config|
   # Attempts before a recipient is marked failed.
   # config.max_delivery_attempts = 5
 
+  # ActiveJob queue for broadcast jobs. Use a queue your workers process.
+  # config.queue_name = "default"
+
   # ---- Retention -------------------------------------------------------
   # Purge logs older than this Duration (e.g. 90.days or 1.year); nil keeps everything.
   # config.retain_for = nil

@@ -471,4 +471,11 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
     RailsMails::BroadcastFanoutJob.perform_now(0)
     assert_no_enqueued_jobs
   end
+
+  test "broadcast jobs use the configured queue" do
+    with_rails_mails_config(queue_name: "within_1_minute") do
+      assert_equal "within_1_minute", RailsMails::BroadcastDeliveryJob.new(1).queue_name
+      assert_equal "within_1_minute", RailsMails::BroadcastFanoutJob.new(1).queue_name
+    end
+  end
 end

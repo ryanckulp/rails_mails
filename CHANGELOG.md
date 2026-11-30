@@ -9,7 +9,7 @@ Initial release.
 - Redaction of sensitive mailers (`Devise::Mailer` and `Devise::Mailers::Helpers` by default, matched by ancestry) while keeping metadata.
 - Broadcasts: transactional 1:1 emails to a pasted list of users, with Liquid merge fields, preview, test send, typed-count confirmation, a content-bound idempotency key, per-recipient tracking, cancel, retry-failed and resume.
 - At-most-once delivery with an explicit "unknown - check provider" state; connection resets, broken pipes, EOF and SSL errors are treated as ambiguous and never retried automatically.
-- Requires a persistent ActiveJob backend for broadcasts; on adapters that cannot delay jobs, transient retries are left pending for Resume instead of crashing.
+- Requires a persistent ActiveJob backend for broadcasts (jobs run on `config.queue_name`, default `"default"`); on adapters that cannot delay jobs, transient retries are left pending for Resume instead of crashing.
 - Retention: `rails_mails:purge` rake task driven by `config.retain_for` (an `ActiveSupport::Duration`).
 - Install generator with a fully commented initializer, configurable table names, and `recipient_id` typed from the host's `primary_key_type` (or `--recipient-id-type=bigint|uuid|string`).
 - Supports Ruby 3.2+ and Rails 7.1 through 8.1 (tested on SQLite and PostgreSQL).

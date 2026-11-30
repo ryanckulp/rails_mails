@@ -13,7 +13,7 @@ module RailsMails
   #
   # No ActiveJob retry_on: retries are bookkept on the row itself.
   class BroadcastDeliveryJob < ActiveJob::Base
-    queue_as :default
+    queue_as { RailsMails.config.queue_name }
 
     def perform(broadcast_recipient_id)
       # Not claimed: another job owns (or finished) the row. Still finalize, in case it was last.

@@ -2,7 +2,7 @@ module RailsMails
   # Enqueues one delivery job per pending recipient. Safe to run more than once:
   # each delivery job claims its row atomically, so duplicate jobs send nothing.
   class BroadcastFanoutJob < ActiveJob::Base
-    queue_as :default
+    queue_as { RailsMails.config.queue_name }
 
     def perform(broadcast_id)
       broadcast = Broadcast.find_by(id: broadcast_id)

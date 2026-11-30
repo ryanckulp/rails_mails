@@ -29,6 +29,7 @@ module RailsMails
           "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError" ]
       },
       max_delivery_attempts: 5,
+      queue_name: "default",
       retain_for: nil,
       per_page: 50
     }.freeze

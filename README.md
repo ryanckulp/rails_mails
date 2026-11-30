@@ -138,6 +138,7 @@ Everything is configured in `config/initializers/rails_mails.rb`. Nothing is sto
 | `permanent_delivery_errors` | `["Postmark::InactiveRecipientError", "Postmark::ApiInputError"]` | Exception class names meaning the provider rejected this recipient; marked failed, not retried. |
 | `ambiguous_delivery_errors` | `["Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError", "EOFError", "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError"]` | Exception class names after which the provider may have accepted the mail; the recipient is left "unknown", never retried. |
 | `max_delivery_attempts` | `5` | Attempts before a recipient is marked failed. |
+| `queue_name` | `"default"` | ActiveJob queue for broadcast jobs. Set it to a queue your workers process. |
 | `retain_for` | `nil` | Purge logs older than this; must be a Duration such as `90.days` or `1.year` (a bare Integer raises `ArgumentError`). `nil` keeps everything. |
 
 ## Broadcasts
