@@ -65,15 +65,15 @@ rails_mails.mail_logs_path(to: user.email)
 
 ## What gets logged
 
-The gem registers a Mail observer, so it sees mail from every mailer: yours, Devise's, and other gems'. Mail sent with raw `Mail.deliver` is logged too, with no mailer name.
+The gem registers a Mail observer (plus an interceptor that watches the delivery method), so it sees mail from every mailer: yours, Devise's, and other gems'. Mail sent with raw `Mail.deliver` is logged too, with no mailer name.
 
-- A row means the message was actually **handed to the delivery method**. If the delivery method raises, nothing is logged as delivered.
+- A `delivered` row means the delivery method accepted the message (its `deliver!` returned). If the delivery method raises, nothing is logged as delivered: normally the error propagates and no row is written; if your app sets `raise_delivery_errors = false` (so Mail swallows the error), the row is written as `failed` with the error.
 - Mail suppressed with `perform_deliveries = false` is logged with status `suppressed` when `config.log_suppressed` is true (the default), which answers "why didn't I get it?". Set it to `false` to skip those.
 - Rows are immutable: there is no edit or delete in the UI, and no `updated_at`.
 - Bodies are stored as text (and HTML when present). Attachments are stored as filenames and content types only.
 - Logging never raises into delivery: any error while writing a log row is reported through `Rails.error.report` and swallowed.
 
-**Caveat: `raise_delivery_errors = false`.** If your app sets `config.action_mailer.raise_delivery_errors = false`, Mail swallows exceptions from the delivery method, so a message the provider rejected still looks delivered, and its log row says `delivered`. The log records what the app handed to the provider, not what the provider did with it. Broadcast sends are not affected: they force `raise_delivery_errors` on for each message.
+The log records what the app handed to the provider, not what the provider did with it afterwards (bounces are not tracked).
 
 To associate a log with a record explicitly, call `rails_mails_recipient(user)` inside a mailer action. Otherwise, when `config.recipient_class` is set and the message has exactly one `to` address, the gem looks the record up by `config.recipient_email_attribute`.
 
@@ -124,7 +124,7 @@ Everything is configured in `config/initializers/rails_mails.rb`. Nothing is sto
 | `max_recipients` | `500` | Hard cap per broadcast. |
 | `broadcast_skip_if` | `nil` | `->(recipient) { ... }`; return a reason string to skip a recipient. |
 | `permanent_delivery_errors` | `["Postmark::InactiveRecipientError", "Postmark::ApiInputError"]` | Exception class names meaning the provider rejected this recipient; marked failed, not retried. |
-| `ambiguous_delivery_errors` | `["Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError"]` | Exception class names after which the provider may have accepted the mail; the recipient is left "unknown", never retried. |
+| `ambiguous_delivery_errors` | `["Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError", "EOFError", "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError"]` | Exception class names after which the provider may have accepted the mail; the recipient is left "unknown", never retried. |
 | `max_delivery_attempts` | `5` | Attempts before a recipient is marked failed. |
 | `retain_for` | `nil` | Purge logs older than this (e.g. `1.year`); `nil` keeps everything. |
 
@@ -175,8 +175,8 @@ A missed email is better than a duplicate, so each recipient is a row in a ledge
 
 - If the mail was handed to the delivery method, the row is `sent` and linked to its log, even if something later raises.
 - **Permanent errors** (`permanent_delivery_errors`, e.g. the provider rejects the address) mark the recipient `failed` immediately, and a `failed` log row is written.
-- **Transient errors** (nothing was handed off) put the row back to `pending` and retry with backoff, up to `max_delivery_attempts`, then `failed`.
-- **Ambiguous errors** (`ambiguous_delivery_errors`, e.g. a read timeout) mean the request may have reached the provider. The row stays `sending` and the UI shows **unknown — check provider**. The same applies when the hand-off could not be observed, and to rows stuck in `sending` for over 15 minutes. These are never retried automatically: look the recipient up at your provider and resend by hand if it never went out.
+- **Transient errors** (nothing was handed off, e.g. `Net::OpenTimeout`, `Errno::ECONNREFUSED`, `SocketError`) put the row back to `pending` and retry with backoff, up to `max_delivery_attempts`, then `failed`.
+- **Ambiguous errors** (`ambiguous_delivery_errors`, e.g. a read timeout, a connection reset or a broken pipe) mean the request may have reached the provider. The row stays `sending` and the UI shows **unknown — check provider**. The same applies when the hand-off could not be observed, and to rows stuck in `sending` for over 15 minutes. These are never retried automatically: look the recipient up at your provider and resend by hand if it never went out.
 
 ## Retention
 

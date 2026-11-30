@@ -18,6 +18,7 @@ module RailsMails
 
       log = MailLog.create!(attrs)
       message.instance_variable_set(:@rails_mails_log_id, log.id)
+      message.instance_variable_set(:@rails_mails_log_status, log.status)
       log
     rescue StandardError => e
       Rails.error.report(e, handled: true)

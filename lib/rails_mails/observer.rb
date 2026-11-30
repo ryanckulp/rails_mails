@@ -6,7 +6,10 @@ module RailsMails
       config = RailsMails.config
       return if config.exclude&.call(message)
 
-      if message.perform_deliveries == false
+      if (error = DeliveryTracker.delivery_error(message))
+        # Only reached when raise_delivery_errors is false: Mail swallowed the error.
+        LogWriter.write(message, status: :failed, error: DeliveryTracker.describe(error))
+      elsif message.perform_deliveries == false
         LogWriter.write(message, status: :suppressed) if config.log_suppressed
       else
         LogWriter.write(message, status: :delivered)

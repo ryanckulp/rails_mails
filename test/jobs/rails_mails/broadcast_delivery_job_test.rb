@@ -302,6 +302,52 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
     assert_equal log.id, @row.mail_log_id
   end
 
+  test "suppressed by a host interceptor plus a raising host observer is failed as suppressed, never sent" do
+    interceptor = Object.new
+    def interceptor.delivering_email(mail) = mail.perform_deliveries = false
+    observer = Object.new
+    def observer.delivered_email(_mail) = raise("observer boom")
+    Mail.register_interceptor(interceptor)
+    Mail.register_observer(observer) # runs after ours, so our suppressed log row already exists
+    begin
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    ensure
+      Mail.unregister_interceptor(interceptor)
+      Mail.unregister_observer(observer)
+    end
+    assert_empty ActionMailer::Base.deliveries
+    @row.reload
+    assert_equal [ "failed", "suppressed by host (perform_deliveries = false)" ], [ @row.status, @row.error ]
+    assert_equal "suppressed", RailsMails::MailLog.sole.status
+  end
+
+  test "a host interceptor that swaps the delivery method leaves the outcome unknown, never resent" do
+    interceptor = Object.new
+    def interceptor.delivering_email(mail) = mail.delivery_method(:test)
+    Mail.register_interceptor(interceptor) # runs after ours, so our tracker is bypassed
+    begin
+      assert_no_enqueued_jobs { Job.perform_now(@row.id) }
+    ensure
+      Mail.unregister_interceptor(interceptor)
+    end
+    @row.reload
+    assert_equal "sending", @row.status
+    assert_equal "unknown outcome: delivery hand-off was not observed", @row.error
+    Job.perform_now(@row.id)
+    assert_equal 1, ActionMailer::Base.deliveries.size
+  end
+
+  test "default ambiguous errors: connection reset and broken pipe are never retried" do
+    [ Errno::ECONNRESET.new, Errno::EPIPE.new, EOFError.new ].each do |error|
+      row = add(User.create!(email: "#{error.class.name.parameterize}@x.com"))
+      with_delivery_error(error) do
+        assert_no_enqueued_jobs { Job.perform_now(row.id) }
+      end
+      assert_equal "sending", row.reload.status, error.class.name
+      assert_match(/\Aunknown outcome/, row.error)
+    end
+  end
+
   test "a failed claim still finalizes the broadcast" do
     @row.update_columns(status: "sent")
     @other.update_columns(status: "sent")

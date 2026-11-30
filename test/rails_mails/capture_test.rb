@@ -86,6 +86,30 @@ class CaptureTest < ActiveSupport::TestCase
     assert_equal 0, RailsMails::MailLog.count
   end
 
+  test "with raise_delivery_errors false a raising delivery method is logged failed, not delivered" do
+    ActionMailer::Base.add_delivery_method :rails_mails_raising, RaisingDelivery
+    original_method = ActionMailer::Base.delivery_method
+    original_raise = ActionMailer::Base.raise_delivery_errors
+    ActionMailer::Base.delivery_method = :rails_mails_raising
+    ActionMailer::Base.raise_delivery_errors = false
+    begin
+      assert_nothing_raised { TestMailer.welcome(@user).deliver_now }
+    ensure
+      ActionMailer::Base.delivery_method = original_method
+      ActionMailer::Base.raise_delivery_errors = original_raise
+    end
+    log = RailsMails::MailLog.sole
+    assert_equal "failed", log.status
+    assert_equal "RuntimeError: smtp down", log.error
+    assert_equal "TestMailer", log.mailer
+  end
+
+  test "a delivered message is flagged as handed off" do
+    message = TestMailer.welcome(@user).deliver_now
+    assert RailsMails::DeliveryTracker.handed_off?(message)
+    assert_nil RailsMails::DeliveryTracker.delivery_error(message)
+  end
+
   test "database failure never breaks delivery" do
     RailsMails::MailLog.stub(:create!, ->(*) { raise "db down" }) do
       assert_nothing_raised { TestMailer.welcome(@user).deliver_now }

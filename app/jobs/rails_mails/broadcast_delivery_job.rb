@@ -3,8 +3,8 @@ module RailsMails
   # single conditional UPDATE (pending -> sending). If nothing was claimed it exits, so a
   # duplicate, retried or late job can never send twice. A row only returns to `pending`
   # after an error that means the mail was not handed off. Hand-off is detected at the
-  # delivery-method boundary: once `deliver!` returned, the row is `sent` even if something
-  # later raises. Errors after which the provider may have accepted it
+  # delivery-method boundary by RailsMails::DeliveryTracker (a Mail interceptor): once
+  # `deliver!` returned, the row is `sent` even if something later raises. Errors after which the provider may have accepted it
   # (`ambiguous_delivery_errors`, e.g. a read timeout) leave the row in `sending`
   # ("unknown - check provider") rather than risking a resend.
   #
@@ -75,7 +75,6 @@ module RailsMails
           subject: subject, body: body, recipient: record, broadcast_id: broadcast.id
         )
         message = mail.message
-        track_hand_off(message)
       rescue TemplateRenderer::Error => e
         # Deterministic: retrying would fail the same way. Nothing was sent.
         return mark(row.id, status: "failed", error: e.message)
@@ -89,8 +88,15 @@ module RailsMails
       rescue StandardError => e
         # The delivery method returned, so the provider accepted the mail; whatever raised
         # afterwards (a host notification subscriber, observer or callback) must never
-        # cause a resend. A log id means the same thing (observers run after hand-off).
-        if handed_off?(message) || log_id(message)
+        # cause a resend. A `delivered` log row means the same thing (observers run after
+        # hand-off); our own `suppressed` row does not, so suppression is checked first.
+        if handed_off?(message)
+          Rails.error.report(e, handled: true)
+          return mark_sent(row, log_id(message))
+        elsif message.perform_deliveries == false
+          Rails.error.report(e, handled: true)
+          return mark_suppressed(row, message)
+        elsif logged_delivered?(message)
           Rails.error.report(e, handled: true)
           return mark_sent(row, log_id(message))
         end
@@ -105,8 +111,7 @@ module RailsMails
       if handed_off?(message)
         mark_sent(row, log_id(message))
       elsif message.perform_deliveries == false
-        # A host interceptor or global setting suppressed it: nothing was sent. No retry.
-        mark(row.id, status: "failed", error: "suppressed by host (perform_deliveries = false)", mail_log_id: log_id(message))
+        mark_suppressed(row, message)
       else
         # Delivered without passing our tracker (e.g. an interceptor swapped the delivery
         # method). We cannot tell, so never resend and never claim it was sent.
@@ -114,24 +119,21 @@ module RailsMails
       end
     end
 
-    # Flags the message once its delivery method returns. The delivery-method object is
-    # created per message by ActionMailer, so the singleton wrapper affects only this mail.
-    def track_hand_off(message)
-      delivery = message.delivery_method
-      original = delivery.method(:deliver!)
-      delivery.define_singleton_method(:deliver!) do |mail|
-        result = original.call(mail)
-        mail.instance_variable_set(:@rails_mails_handed_off, true)
-        result
-      end
+    # A host interceptor or global setting suppressed it: nothing was sent. No retry.
+    def mark_suppressed(row, message)
+      mark(row.id, status: "failed", error: "suppressed by host (perform_deliveries = false)", mail_log_id: log_id(message))
     end
 
     def handed_off?(message)
-      message.instance_variable_get(:@rails_mails_handed_off) == true
+      DeliveryTracker.handed_off?(message)
     end
 
     def log_id(message)
       message.instance_variable_get(:@rails_mails_log_id)
+    end
+
+    def logged_delivered?(message)
+      log_id(message) && message.instance_variable_get(:@rails_mails_log_status) == "delivered"
     end
 
     def handle_failure(row, error, message)
@@ -148,7 +150,7 @@ module RailsMails
     end
 
     def describe(error)
-      "#{error.class}: #{error.message}"
+      DeliveryTracker.describe(error)
     end
 
     def permanent?(error)

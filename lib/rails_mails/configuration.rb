@@ -22,7 +22,11 @@ module RailsMails
       max_recipients: 500,
       broadcast_skip_if: nil,
       permanent_delivery_errors: -> { [ "Postmark::InactiveRecipientError", "Postmark::ApiInputError" ] },
-      ambiguous_delivery_errors: -> { [ "Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError" ] },
+      # Raised once the request may already have reached the provider.
+      ambiguous_delivery_errors: -> {
+        [ "Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError", "EOFError",
+          "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError" ]
+      },
       max_delivery_attempts: 5,
       retain_for: nil,
       per_page: 50
