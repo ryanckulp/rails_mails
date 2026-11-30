@@ -198,6 +198,38 @@ class RailsMails::BroadcastDeliveryJobTest < ActiveSupport::TestCase
     assert_equal [ "sent", 2 ], [ @row.reload.status, @row.attempts ]
   end
 
+  test "a queue adapter that cannot delay jobs leaves the row pending with a Resume hint, without raising" do
+    no_delay = Object.new
+    def no_delay.perform_later(*) = raise(NotImplementedError, "Use a queueing backend to enqueue jobs in the future.")
+    reports = []
+    subscriber = Object.new
+    subscriber.define_singleton_method(:report) { |error, **| reports << error }
+    Rails.error.subscribe(subscriber)
+    begin
+      Job.stub(:set, ->(**) { no_delay }) do
+        with_delivery_error(Errno::ECONNREFUSED.new) do
+          assert_nothing_raised { Job.perform_now(@row.id) }
+        end
+      end
+    ensure
+      Rails.error.unsubscribe(subscriber) if Rails.error.respond_to?(:unsubscribe)
+    end
+    @row.reload
+    assert_equal "pending", @row.status
+    assert_match(/\Aretry not scheduled: queue adapter cannot delay jobs; use Resume \(last error: Errno::ECONNREFUSED/, @row.error)
+    assert(reports.any? { |e| e.is_a?(NotImplementedError) })
+  end
+
+  test "a delayed re-enqueue that fails to enqueue also leaves a Resume hint" do
+    not_enqueued = Object.new
+    def not_enqueued.perform_later(*) = false
+    Job.stub(:set, ->(**) { not_enqueued }) do
+      with_delivery_error(Errno::ECONNREFUSED.new) { Job.perform_now(@row.id) }
+    end
+    assert_equal "pending", @row.reload.status
+    assert_match(/retry not scheduled/, @row.error)
+  end
+
   test "backoff grows with attempts" do
     @row.update_columns(attempts: 2)
     freeze_time do

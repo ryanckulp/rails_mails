@@ -145,8 +145,27 @@ module RailsMails
         mark(row.id, status: "failed", error: description, mail_log_id: log&.id)
       elsif mark(row.id, status: "pending", error: description)
         # Only re-enqueue once the row is claimable again.
-        self.class.set(wait: (row.attempts**4 + 15).seconds).perform_later(row.id)
+        schedule_retry(row, description)
       end
+    end
+
+    RETRY_NOT_SCHEDULED = "retry not scheduled: queue adapter cannot delay jobs; use Resume".freeze
+
+    # An adapter that cannot delay jobs (e.g. :inline raises NotImplementedError) or a failed
+    # enqueue leaves the row pending with a note; Resume on the broadcast page re-queues it.
+    # Enqueuing without a delay is not an option: on :inline that would recurse immediately.
+    def schedule_retry(row, description)
+      return if self.class.set(wait: (row.attempts**4 + 15).seconds).perform_later(row.id)
+
+      note_retry_not_scheduled(row, description)
+    rescue NotImplementedError, StandardError => e
+      Rails.error.report(e, handled: true)
+      note_retry_not_scheduled(row, description)
+    end
+
+    def note_retry_not_scheduled(row, description)
+      BroadcastRecipient.where(id: row.id, status: "pending")
+        .update_all(error: "#{RETRY_NOT_SCHEDULED} (last error: #{description})", updated_at: Time.current)
     end
 
     def describe(error)

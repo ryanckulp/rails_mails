@@ -1,7 +1,7 @@
 module RailsMails
   class BroadcastsController < ApplicationController
     before_action { head :forbidden unless can_broadcast? }
-    before_action :set_broadcast, only: %i[show cancel retry_failed]
+    before_action :set_broadcast, only: %i[show cancel retry_failed resume]
 
     FORM_FIELDS = %i[from reply_to subject body recipients].freeze
 
@@ -69,6 +69,13 @@ module RailsMails
     def retry_failed
       BroadcastSender.retry_failed!(@broadcast)
       redirect_to broadcast_path(@broadcast), notice: "Failed recipients re-queued"
+    rescue BroadcastSender::Invalid => e
+      redirect_to broadcast_path(@broadcast), alert: e.message
+    end
+
+    def resume
+      BroadcastSender.resume!(@broadcast)
+      redirect_to broadcast_path(@broadcast), notice: "Pending recipients re-queued"
     rescue BroadcastSender::Invalid => e
       redirect_to broadcast_path(@broadcast), alert: e.message
     end

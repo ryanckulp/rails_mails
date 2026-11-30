@@ -59,6 +59,8 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
       assert_response :forbidden
       post "/admin/mails/broadcasts/#{b.id}/retry_failed"
       assert_response :forbidden
+      post "/admin/mails/broadcasts/#{b.id}/resume"
+      assert_response :forbidden
     end
   end
 
@@ -273,6 +275,41 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/admin/mails/broadcasts/#{b.id}"
     assert_equal "pending", row.reload.status
     assert_equal "sending", b.reload.status
+  end
+
+  test "resume button shows only on a sending broadcast with pending rows" do
+    b = make_broadcast
+    make_row(b, "pending")
+    get "/admin/mails/broadcasts/#{b.id}"
+    assert_select "form[action$='/resume']", count: 1
+    sent = make_broadcast(status: "sent")
+    make_row(sent, "sent")
+    get "/admin/mails/broadcasts/#{sent.id}"
+    assert_select "form[action$='/resume']", count: 0
+    cancelled = make_broadcast(status: "cancelled")
+    make_row(cancelled, "cancelled")
+    get "/admin/mails/broadcasts/#{cancelled.id}"
+    assert_select "form[action$='/resume']", count: 0
+  end
+
+  test "resume re-enqueues the fan-out and redirects" do
+    b = make_broadcast
+    make_row(b, "pending")
+    assert_enqueued_with(job: RailsMails::BroadcastFanoutJob, args: [ b.id ]) do
+      post "/admin/mails/broadcasts/#{b.id}/resume"
+    end
+    assert_redirected_to "/admin/mails/broadcasts/#{b.id}"
+    follow_redirect!
+    assert_match "re-queued", response.body
+  end
+
+  test "resume on a cancelled broadcast redirects with a flash" do
+    b = make_broadcast(status: "cancelled")
+    make_row(b, "cancelled")
+    post "/admin/mails/broadcasts/#{b.id}/resume"
+    assert_redirected_to "/admin/mails/broadcasts/#{b.id}"
+    follow_redirect!
+    assert_match "was cancelled", response.body
   end
 
   test "retry_failed on a cancelled broadcast redirects with a flash" do

@@ -16,10 +16,16 @@
   <% if @broadcast.status == "sending" %>
     <%= button_to "Cancel", cancel_broadcast_path(@broadcast), method: :post, form: { style: "display: inline", onsubmit: "return confirm('Cancel this broadcast?')" } %>
   <% end %>
+  <% if @broadcast.status == "sending" && @counts["pending"].to_i.positive? %>
+    <%= button_to "Resume", resume_broadcast_path(@broadcast), method: :post, form: { style: "display: inline" } %>
+  <% end %>
   <% if @counts["failed"].to_i.positive? && @broadcast.status != "cancelled" %>
     <%= button_to "Retry failed", retry_failed_broadcast_path(@broadcast), method: :post, form: { style: "display: inline" } %>
   <% end %>
 </p>
+<% if @broadcast.status == "sending" && @counts["pending"].to_i.positive? %>
+  <p class="rm-help">Resume re-queues pending recipients whose jobs never ran (for example, the queue was down or restarted). It is safe to press: no recipient is ever sent twice.</p>
+<% end %>
 
 <h2>Recipients</h2>
 <table>

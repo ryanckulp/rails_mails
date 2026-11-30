@@ -42,7 +42,12 @@ module RailsMails
         broadcast = persist!(attrs, resolved, key, admin)
         return broadcast unless broadcast.previously_new_record?
 
-        BroadcastFanoutJob.perform_later(broadcast.id)
+        begin
+          BroadcastFanoutJob.perform_later(broadcast.id)
+        rescue StandardError => e
+          # The ledger is committed; its rows stay pending and the broadcast page offers Resume.
+          Rails.error.report(e, handled: true)
+        end
         broadcast
       end
 
@@ -95,6 +100,20 @@ module RailsMails
           count
         end
         BroadcastFanoutJob.perform_later(broadcast.id) if requeued.positive?
+        broadcast.reload
+      end
+
+      # Re-enqueues the fan-out for a sending broadcast whose pending rows have no job (the
+      # fan-out failed to enqueue, jobs were lost, or the adapter could not schedule a retry).
+      # Safe to repeat: every delivery job claims its row, so nothing is sent twice.
+      def resume!(broadcast)
+        status = Broadcast.where(id: broadcast.id).pick(:status)
+        raise Invalid.new([ "Broadcast was cancelled; it can't be resumed" ]) if status == "cancelled"
+        unless status == "sending" && BroadcastRecipient.where(broadcast_id: broadcast.id, status: "pending").exists?
+          raise Invalid.new([ "Nothing to resume: no pending recipients" ])
+        end
+
+        BroadcastFanoutJob.perform_later(broadcast.id)
         broadcast.reload
       end
 

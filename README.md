@@ -165,9 +165,17 @@ config.liquid_environment = -> { TRMNL::Liquid.new }
 3. A double-click or double-submit creates only one broadcast (the form carries an idempotency key).
 4. A fan-out job enqueues one job per recipient on your ActiveJob adapter. Each email is `text/plain` with no layout, so it reads like a 1:1 message.
 
+Broadcasts need a **persistent ActiveJob backend** (Sidekiq, Solid Queue, GoodJob, ...). The default `:async` adapter keeps jobs in memory, so a restart loses them; `:inline` cannot schedule the delayed retries used for transient errors (the recipient is left `pending` with "retry not scheduled ... use Resume").
+
 Do not call `RailsMails::BroadcastSender.create!` inside your own database transaction: the fan-out can run before your transaction commits and find no rows.
 
-On the broadcast page you can **Cancel** a sending broadcast (remaining pending recipients become `cancelled`; in-flight jobs see that and exit) and **Retry failed** (re-queues recipients marked `failed`). A broadcast becomes `sent` once no recipient is pending or sending.
+On the broadcast page you can:
+
+- **Cancel** a sending broadcast: remaining pending recipients become `cancelled`; in-flight jobs see that and exit.
+- **Retry failed**: re-queues recipients marked `failed`.
+- **Resume** a sending broadcast that still has `pending` recipients whose jobs never ran (the fan-out could not be enqueued, the queue lost jobs or restarted, or a retry could not be scheduled). It re-runs the fan-out; it is always safe, because each job claims its recipient row and nothing is sent twice.
+
+A broadcast becomes `sent` once no recipient is pending or sending.
 
 ### At-most-once delivery, and "unknown — check provider"
 

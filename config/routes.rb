@@ -9,6 +9,7 @@ RailsMails::Engine.routes.draw do
     member do
       post :cancel
       post :retry_failed
+      post :resume
     end
   end
   resource :settings, only: :show

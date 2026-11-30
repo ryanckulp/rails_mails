@@ -227,6 +227,48 @@ class RailsMails::BroadcastSenderTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs
   end
 
+  test "resume! re-enqueues the fan-out for pending rows; already-claimed rows are never resent" do
+    broadcast = Sender.create!(params: params, admin: @admin)
+    clear_enqueued_jobs # the original fan-out job was lost
+    a_row = broadcast.recipients.find_by!(recipient_id: @a.id)
+    a_row.update_columns(status: "sent")
+
+    assert_enqueued_with(job: RailsMails::BroadcastFanoutJob, args: [ broadcast.id ]) { Sender.resume!(broadcast) }
+    Sender.resume!(broadcast) # pressing it twice is harmless
+    drain_jobs
+    assert_equal [ "b@x.com" ], ActionMailer::Base.deliveries.flat_map(&:to)
+    assert_equal "sent", broadcast.reload.status
+  end
+
+  test "resume! refuses a cancelled broadcast" do
+    broadcast = Sender.create!(params: params, admin: @admin)
+    clear_enqueued_jobs
+    Sender.cancel!(broadcast)
+    error = assert_raises(Sender::Invalid) { Sender.resume!(broadcast) }
+    assert_match(/cancelled/, error.message)
+    assert_no_enqueued_jobs
+  end
+
+  test "resume! with nothing pending raises Invalid" do
+    broadcast = Sender.create!(params: params, admin: @admin)
+    drain_jobs
+    error = assert_raises(Sender::Invalid) { Sender.resume!(broadcast) }
+    assert_match(/pending/, error.message)
+    assert_no_enqueued_jobs
+  end
+
+  test "a fan-out enqueue failure after commit still returns the broadcast, recoverable with resume!" do
+    broadcast = RailsMails::BroadcastFanoutJob.stub(:perform_later, ->(*) { raise "queue down" }) do
+      Sender.create!(params: params, admin: @admin)
+    end
+    assert broadcast.persisted?
+    assert_equal 2, broadcast.recipients.where(status: "pending").count
+    assert_no_enqueued_jobs
+    Sender.resume!(broadcast)
+    drain_jobs
+    assert_equal %w[a@x.com b@x.com], ActionMailer::Base.deliveries.flat_map(&:to).sort
+  end
+
   test "retry_failed! with nothing failed does nothing" do
     broadcast = Sender.create!(params: params, admin: @admin)
     drain_jobs
