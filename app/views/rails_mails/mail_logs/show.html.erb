@@ -17,7 +17,7 @@
 </table>
 
 <p>
-  <% if RailsMails.config.html_preview %>
+  <% if @html_available %>
     <%= link_to "Text", mail_log_path(@log, view: "text") %> |
     <%= link_to "HTML", mail_log_path(@log, view: "html") %>
   <% end %>

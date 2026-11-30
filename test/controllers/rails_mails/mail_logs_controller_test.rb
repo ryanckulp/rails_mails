@@ -117,6 +117,39 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "csp meta is not injected into a <header> element" do
+    log = make_log(html_body: "<header>Top</header><p>x</p>")
+    with_rails_mails_config(block_remote_images: true) do
+      get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
+      assert_match(/srcdoc="&lt;meta http-equiv=&quot;Content-Security-Policy&quot;[^"]*&gt;&lt;header&gt;Top/, response.body)
+    end
+  end
+
+  test "csp meta goes after the doctype and html tag when there is no head" do
+    log = make_log(html_body: "<!DOCTYPE html><html lang=\"en\"><body>x</body></html>")
+    with_rails_mails_config(block_remote_images: true) do
+      get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
+      assert_match(/srcdoc="&lt;!DOCTYPE html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;meta http-equiv/, response.body)
+    end
+  end
+
+  test "block_remote_images CSP blocks every remote load, not just images" do
+    log = make_log(html_body: "<p>Hi</p>")
+    with_rails_mails_config(block_remote_images: true) do
+      get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
+      assert_includes response.body, "content=&quot;default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;&quot;"
+    end
+  end
+
+  test "the HTML toggle is hidden when the log has no html body, and view=html falls back to text" do
+    log = make_log(html_body: nil, text_body: "plain only")
+    get "/admin/mails/mail_logs/#{log.id}", params: { view: "html" }
+    assert_response :success
+    assert_no_match "view=html", response.body
+    assert_no_match "srcdoc", response.body
+    assert_match "plain only", response.body
+  end
+
   test "text view renders bold" do
     log = make_log(text_body: "**Hi**\nthere <b>")
     get "/admin/mails/mail_logs/#{log.id}", params: { view: "text" }
@@ -140,6 +173,13 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     get "/admin/mails/mail_logs/#{log.id}"
     assert_response :success
     assert_match "deleted", response.body
+  end
+
+  test "settings shows an unset authorize_broadcasts as same as authorize" do
+    with_rails_mails_config(authorize_broadcasts: nil) do
+      get "/admin/mails/settings"
+      assert_select "tr", text: /authorize_broadcasts\s*same as authorize/
+    end
   end
 
   test "settings lists effective configuration" do

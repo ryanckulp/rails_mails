@@ -16,7 +16,7 @@ class RailsMails::ConfigurationTest < ActiveSupport::TestCase
     assert_equal 5, c.max_delivery_attempts
     assert_equal [ "Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError", "EOFError",
                    "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError" ], c.ambiguous_delivery_errors
-    assert_equal [ "Devise::Mailer" ], c.redact_mailers
+    assert_equal [ "Devise::Mailer", "Devise::Mailers::Helpers" ], c.redact_mailers
     assert_equal "mail_logs", c.table_names[:mail_logs]
     assert_equal :text, c.default_view
     assert c.log_suppressed
@@ -36,6 +36,13 @@ class RailsMails::ConfigurationTest < ActiveSupport::TestCase
     assert_equal "custom", row["authorize"]
     assert_equal "not set", row["recipient_class"]
     assert_equal "500", row["max_recipients"]
+  end
+
+  test "to_display shows an unset authorize_broadcasts as falling back to authorize" do
+    c = RailsMails::Configuration.new
+    assert_equal "same as authorize", c.to_display.to_h["authorize_broadcasts"]
+    c.authorize_broadcasts = ->(_) { true }
+    assert_equal "custom", c.to_display.to_h["authorize_broadcasts"]
   end
 
   test "to_display lists every attribute" do

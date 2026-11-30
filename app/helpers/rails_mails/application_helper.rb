@@ -1,5 +1,8 @@
 module RailsMails
   module ApplicationHelper
+    # Inline images and styles only: no remote images, fonts, stylesheets or frames.
+    REMOTE_BLOCKING_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'".freeze
+
     def rails_mails_body_text(text)
       escaped = ERB::Util.html_escape(text.to_s)
       escaped = escaped.gsub(/\*\*(.+?)\*\*/m) { "<strong>#{$1}</strong>" }
@@ -14,8 +17,16 @@ module RailsMails
     def rails_mails_iframe(html)
       doc = html.to_s
       if RailsMails.config.block_remote_images
-        meta = %(<meta http-equiv="Content-Security-Policy" content="img-src data:">)
-        doc = doc.match?(/<head[^>]*>/i) ? doc.sub(/(<head[^>]*>)/i) { "#{$1}#{meta}" } : meta + doc
+        meta = %(<meta http-equiv="Content-Security-Policy" content="#{REMOTE_BLOCKING_CSP}">)
+        # After `<head>` / `<head ...>` (never `<header>`); without a head, after any leading
+        # doctype and `<html>` so the document doesn't drop into quirks mode.
+        head = /<head(?:\s[^>]*)?>/i
+        if doc.match?(head)
+          doc = doc.sub(head) { |tag| "#{tag}#{meta}" }
+        else
+          prefix = doc[/\A\s*(?:<!doctype[^>]*>\s*)?(?:<html(?:\s[^>]*)?>)?/i].to_s
+          doc = prefix + meta + doc[prefix.length..]
+        end
       end
       tag.iframe(sandbox: "", srcdoc: doc, class: "rm-frame", title: "Email HTML preview")
     end

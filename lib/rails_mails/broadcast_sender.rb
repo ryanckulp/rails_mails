@@ -1,3 +1,5 @@
+require "digest"
+
 module RailsMails
   # Creates, cancels and retries broadcasts. Everything the admin previewed is re-checked
   # here on the server: recipients are re-resolved and every message re-rendered.
@@ -12,6 +14,7 @@ module RailsMails
     end
 
     MAX_RENDER_ERRORS = 3
+    CONTENT_FIELDS = %i[from reply_to subject body recipients].freeze
 
     Preview = Data.define(:errors, :resolved, :renderer, :sample)
 
@@ -49,6 +52,14 @@ module RailsMails
           Rails.error.report(e, handled: true)
         end
         broadcast
+      end
+
+      # Fingerprint of what the admin previewed. The form carries it next to the idempotency
+      # key; a re-preview whose content no longer matches gets a fresh key, so a changed
+      # broadcast is never mistaken for a double-submit of the one already sent.
+      def content_digest(params)
+        attrs = normalize(params)
+        Digest::SHA256.hexdigest(CONTENT_FIELDS.map { |field| attrs[field].to_s }.to_json)
       end
 
       # Same validation as create! minus idempotency_key/confirm_count. Writes nothing.

@@ -8,7 +8,8 @@ module RailsMails
       admin_email: -> { ->(admin) { admin.respond_to?(:email) ? admin.email : nil } },
       log_suppressed: true,
       exclude: nil,
-      redact_mailers: -> { [ "Devise::Mailer" ] },
+      # Devise::Mailers::Helpers catches custom Devise mailers that don't inherit Devise::Mailer.
+      redact_mailers: -> { [ "Devise::Mailer", "Devise::Mailers::Helpers" ] },
       redact: nil,
       recipient_class: nil,
       recipient_email_attribute: :email,
@@ -53,7 +54,8 @@ module RailsMails
     def to_display
       ATTRIBUTES.map do |name|
         value = instance_variable_get(:"@#{name}")
-        [ name.to_s, display_value(value) ]
+        shown = name == :authorize_broadcasts && value.nil? ? "same as authorize" : display_value(value)
+        [ name.to_s, shown ]
       end
     end
 

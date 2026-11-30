@@ -18,7 +18,7 @@ module RailsMails
 
     def can_broadcast?
       config = RailsMails.config
-      !!(config.senders.any? && config.recipient_class && config.authorize_broadcasts&.call(self))
+      !!(Array(config.senders).any? && config.recipient_class && config.authorize_broadcasts&.call(self))
     end
   end
 end

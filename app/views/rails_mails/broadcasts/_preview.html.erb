@@ -42,12 +42,14 @@
     <%= form_with url: test_send_broadcasts_path, method: :post, local: true do %>
       <% @form.each do |key, value| %><%= hidden_field_tag key, value, id: "test_#{key}" %><% end %>
       <%= hidden_field_tag :idempotency_key, @idempotency_key, id: "test_idempotency_key" %>
+      <%= hidden_field_tag :content_digest, @content_digest, id: "test_content_digest" %>
       <%= submit_tag "Send test to me" %>
     <% end %>
 
     <%= form_with url: broadcasts_path, method: :post, local: true do %>
       <% @form.each do |key, value| %><%= hidden_field_tag key, value, id: "send_#{key}" %><% end %>
       <%= hidden_field_tag :idempotency_key, @idempotency_key, id: "send_idempotency_key" %>
+      <%= hidden_field_tag :content_digest, @content_digest, id: "send_content_digest" %>
       <p><label>Type <%= sendable %> to send to <%= sendable %> people<br>
         <%= text_field_tag :confirm_count, nil, autocomplete: "off", size: 6 %></label></p>
       <%= submit_tag "Send" %>

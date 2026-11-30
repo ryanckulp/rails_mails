@@ -71,6 +71,16 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "senders set to nil disables broadcasts instead of erroring" do
+    with_rails_mails_config(senders: nil) do
+      get "/admin/mails"
+      assert_response :success
+      assert_select "nav a", text: "Broadcasts", count: 0
+      get "/admin/mails/broadcasts/new"
+      assert_response :forbidden
+    end
+  end
+
   test "nav shows Broadcasts link when allowed" do
     get "/admin/mails"
     assert_select "nav a", text: "Broadcasts"
@@ -103,9 +113,35 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Type 2 to send to 2 people", response.body
   end
 
-  test "preview carries an existing idempotency key forward" do
+  def preview_key_and_digest
+    [ css_select("#preview_idempotency_key").first["value"], css_select("#preview_content_digest").first["value"] ]
+  end
+
+  test "preview carries an existing idempotency key forward when the content is unchanged" do
+    post "/admin/mails/broadcasts/preview", params: form
+    key, digest = preview_key_and_digest
+    post "/admin/mails/broadcasts/preview", params: form(idempotency_key: key, content_digest: digest)
+    assert_select "input[name=idempotency_key][value='#{key}']", count: 3
+  end
+
+  test "re-previewing changed content issues a fresh key, so the changed broadcast is not dropped" do
+    post "/admin/mails/broadcasts/preview", params: form
+    key, digest = preview_key_and_digest
+    post "/admin/mails/broadcasts", params: form(idempotency_key: key, content_digest: digest, confirm_count: "2")
+    assert_equal 1, B.count
+
+    changed = form(body: "Changed {{ first_name }}")
+    post "/admin/mails/broadcasts/preview", params: changed.merge(idempotency_key: key, content_digest: digest)
+    new_key, _ = preview_key_and_digest
+    assert_not_equal key, new_key
+    post "/admin/mails/broadcasts", params: changed.merge(idempotency_key: new_key, confirm_count: "2")
+    assert_equal 2, B.count
+    assert_equal "Changed {{ first_name }}", B.order(:id).last.body
+  end
+
+  test "a key posted without a content digest is not reused" do
     post "/admin/mails/broadcasts/preview", params: form(idempotency_key: "abc-123")
-    assert_select "input[name=idempotency_key][value=abc-123]", minimum: 1
+    assert_select "input[name=idempotency_key][value=abc-123]", count: 0
   end
 
   test "preview lists skipped users with reasons" do

@@ -165,6 +165,13 @@ class CaptureTest < ActiveSupport::TestCase
     assert_equal "[redacted by rails_mails]", RailsMails::MailLog.sole.text_body
   end
 
+  test "mailers including Devise::Mailers::Helpers are redacted by default" do
+    DeviseHelpersMailer.magic_link(@user).deliver_now
+    log = RailsMails::MailLog.sole
+    assert_equal "[redacted by rails_mails]", log.text_body
+    assert_equal "Sign in", log.subject
+  end
+
   test "LogWriter.write records failed status and error" do
     message = Mail.new(from: "a@x.com", to: "jane@x.com", subject: "F", body: "f")
     log = RailsMails::LogWriter.write(message, status: "failed", error: "boom")

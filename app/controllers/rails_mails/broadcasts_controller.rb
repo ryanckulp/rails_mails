@@ -3,7 +3,7 @@ module RailsMails
     before_action { head :forbidden unless can_broadcast? }
     before_action :set_broadcast, only: %i[show cancel retry_failed resume]
 
-    FORM_FIELDS = %i[from reply_to subject body recipients].freeze
+    FORM_FIELDS = BroadcastSender::CONTENT_FIELDS
 
     def index
       page = [ params[:page].to_i, 1 ].max
@@ -18,7 +18,7 @@ module RailsMails
 
     def preview
       @form = form_params
-      @idempotency_key = params[:idempotency_key].presence || SecureRandom.uuid
+      issue_idempotency_key
       build_preview
       render :new
     end
@@ -26,6 +26,7 @@ module RailsMails
     def create
       @form = form_params
       @idempotency_key = params[:idempotency_key].to_s
+      @content_digest = BroadcastSender.content_digest(@form)
       # Deliberately not in a transaction: the fan-out job is enqueued after create!'s own commit.
       broadcast = BroadcastSender.create!(params: form_params.merge(
         idempotency_key: @idempotency_key, confirm_count: params[:confirm_count]
@@ -43,7 +44,7 @@ module RailsMails
 
     def test_send
       @form = form_params
-      @idempotency_key = params[:idempotency_key].presence || SecureRandom.uuid
+      issue_idempotency_key
       begin
         BroadcastSender.send_test!(params: form_params, admin: rails_mails_admin)
         flash.now[:notice] = "Test email sent to #{RailsMails.config.admin_email.call(rails_mails_admin)}"
@@ -81,6 +82,13 @@ module RailsMails
     end
 
     private
+
+    # Reuses the posted key only while the content is what was previewed with it.
+    def issue_idempotency_key
+      @content_digest = BroadcastSender.content_digest(@form)
+      posted = params[:idempotency_key].presence
+      @idempotency_key = posted && params[:content_digest].to_s == @content_digest ? posted : SecureRandom.uuid
+    end
 
     def set_broadcast
       @broadcast = Broadcast.find(params[:id])

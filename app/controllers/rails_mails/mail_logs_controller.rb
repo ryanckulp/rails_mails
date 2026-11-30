@@ -17,7 +17,8 @@ module RailsMails
     def show
       @log = MailLog.find(params[:id])
       requested = params[:view].presence || RailsMails.config.default_view.to_s
-      @view = requested == "html" && RailsMails.config.html_preview ? "html" : "text"
+      @html_available = RailsMails.config.html_preview && @log.html_body.present?
+      @view = requested == "html" && @html_available ? "html" : "text"
     end
 
     private

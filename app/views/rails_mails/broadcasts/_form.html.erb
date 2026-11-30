@@ -15,6 +15,9 @@
   <% end %>
   <p><label>Recipients (user IDs or email addresses, separated by commas, spaces or new lines)<br>
     <%= text_area_tag :recipients, @form[:recipients], rows: 6, cols: 80 %></label></p>
-  <% if @idempotency_key %><%= hidden_field_tag :idempotency_key, @idempotency_key, id: "preview_idempotency_key" %><% end %>
+  <% if @idempotency_key %>
+    <%= hidden_field_tag :idempotency_key, @idempotency_key, id: "preview_idempotency_key" %>
+    <%= hidden_field_tag :content_digest, @content_digest, id: "preview_content_digest" %>
+  <% end %>
   <p><%= submit_tag "Preview" %></p>
 <% end %>

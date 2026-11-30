@@ -30,6 +30,13 @@ class RailsMails::PurgeTest < ActionDispatch::IntegrationTest
     assert_equal 1, RailsMails::MailLog.count
   end
 
+  test "a bare Integer retain_for raises a clear ArgumentError instead of guessing units" do
+    log_aged(400)
+    error = assert_raises(ArgumentError) { RailsMails::Purge.call(older_than: 90) }
+    assert_match(/Duration.*90\.days/, error.message)
+    assert_equal 1, RailsMails::MailLog.count
+  end
+
   test "deletes across batches" do
     3.times { log_aged(40) }
     RailsMails::Purge.stub(:batch_size, 2) do

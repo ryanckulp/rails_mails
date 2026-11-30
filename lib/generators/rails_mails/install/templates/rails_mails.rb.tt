@@ -20,8 +20,9 @@ RailsMails.configure do |config|
   # config.exclude = ->(message) { false }
 
   # ---- Redaction -------------------------------------------------------
-  # Mailers whose bodies are replaced with "[redacted by rails_mails]".
-  # config.redact_mailers = ["Devise::Mailer"]
+  # Mailer classes or modules whose mail bodies are replaced with "[redacted by rails_mails]".
+  # Matched by ancestry, so subclasses and mailers including a listed module count too.
+  # config.redact_mailers = ["Devise::Mailer", "Devise::Mailers::Helpers"]
   # Custom redaction; receives the message and returns truthy to redact.
   # config.redact = ->(message) { false }
 
