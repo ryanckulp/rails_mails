@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = ">= 3.2"
 
-  spec.metadata["changelog_uri"] = "https://github.com/ryanckulp/rails_mails/blob/main/CHANGELOG.md"
+  spec.metadata["changelog_uri"] = "https://github.com/ryanckulp/rails_mails/blob/master/CHANGELOG.md"
   spec.metadata["rubygems_mfa_required"] = "true"
 
   spec.files = Dir["{app,config,db,lib}/**/*", "LICENSE", "README.md", "CHANGELOG.md"]

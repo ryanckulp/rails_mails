@@ -8,6 +8,17 @@ class RaisingDelivery
   end
 end
 
+class FlakyDelivery
+  def initialize(_settings = {})
+    @calls = 0
+  end
+
+  def deliver!(_mail)
+    @calls += 1
+    raise Errno::ECONNREFUSED if @calls == 1
+  end
+end
+
 class CaptureTest < ActiveSupport::TestCase
   setup do
     RailsMails::MailLog.delete_all
@@ -108,6 +119,20 @@ class CaptureTest < ActiveSupport::TestCase
     message = TestMailer.welcome(@user).deliver_now
     assert RailsMails::DeliveryTracker.handed_off?(message)
     assert_nil RailsMails::DeliveryTracker.delivery_error(message)
+  end
+
+  test "re-delivering the same message after a failure clears the earlier error" do
+    mail = Mail.new(to: "jane@x.com", from: "a@x.com", subject: "Retry", body: "hi")
+    mail.delivery_method FlakyDelivery
+    assert_raises(Errno::ECONNREFUSED) { mail.deliver }
+    assert_empty RailsMails::MailLog.all
+
+    mail.deliver
+    log = RailsMails::MailLog.sole
+    assert_equal "delivered", log.status
+    assert_nil log.error
+    assert RailsMails::DeliveryTracker.handed_off?(mail)
+    assert_nil RailsMails::DeliveryTracker.delivery_error(mail)
   end
 
   test "a to list longer than 255 characters is truncated at an address boundary" do

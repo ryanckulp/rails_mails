@@ -15,6 +15,11 @@ module RailsMails
     module_function
 
     def delivering_email(message)
+      # Interceptors run on every delivery attempt, so flags from an earlier attempt of
+      # the same message (e.g. an in-process retry after a failure) never leak into this one.
+      message.remove_instance_variable(:@rails_mails_delivery_error) if message.instance_variable_defined?(:@rails_mails_delivery_error)
+      message.remove_instance_variable(:@rails_mails_handed_off) if message.instance_variable_defined?(:@rails_mails_handed_off)
+
       delivery = message.delivery_method
       return if delivery.nil? || delivery.instance_variable_get(:@rails_mails_tracked)
 
