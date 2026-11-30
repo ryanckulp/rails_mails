@@ -17,7 +17,18 @@ rails g rails_mails:install
 rails db:migrate
 ```
 
-The generator creates migrations and `config/initializers/rails_mails.rb`, with every option present and commented. Table names default to `mail_logs`, `mail_broadcasts` and `mail_broadcast_recipients`. If `mail_logs` is already taken in your app, pass different names to the generator; they are written to the initializer's `config.table_names`, which must match the migrations.
+The generator creates a migration and `config/initializers/rails_mails.rb`, with every option present and commented.
+
+Generator options:
+
+| Flag | Default | |
+|---|---|---|
+| `--mail-logs-table=NAME` | `mail_logs` | Table names. If `mail_logs` is already taken in your app, pick another; the names are written to the initializer's `config.table_names`, which must match the migration. |
+| `--broadcasts-table=NAME` | `mail_broadcasts` | |
+| `--broadcast-recipients-table=NAME` | `mail_broadcast_recipients` | |
+| `--recipient-id-type=bigint\|uuid\|string` | your `primary_key_type`, else `bigint` | Column type of `recipient_id` (the polymorphic link to your users). |
+
+**UUID primary keys:** if your app sets `config.generators { |g| g.orm :active_record, primary_key_type: :uuid }`, the migration's `recipient_id` columns are created as `uuid` automatically (as ActiveStorage does). Otherwise pass `--recipient-id-type=uuid` (or `string`). The gem's own tables keep integer primary keys.
 
 ## Mount and authorize
 
@@ -71,6 +82,7 @@ The gem registers a Mail observer (plus an interceptor that watches the delivery
 - Mail suppressed with `perform_deliveries = false` is logged with status `suppressed` when `config.log_suppressed` is true (the default), which answers "why didn't I get it?". Set it to `false` to skip those.
 - Rows are immutable: there is no edit or delete in the UI, and no `updated_at`.
 - Bodies are stored as text (and HTML when present). Attachments are stored as filenames and content types only.
+- Addresses are stored as plain, downcased, comma-joined addresses. `to` is an indexed `string(255)` column; a longer recipient list is cut at the last whole address that fits. `cc`, `bcc` and `subject` are `text`.
 - Logging never raises into delivery: any error while writing a log row is reported through `Rails.error.report` and swallowed.
 
 The log records what the app handed to the provider, not what the provider did with it afterwards (bounces are not tracked).
@@ -85,12 +97,12 @@ RailsMails::MailLog.sent?(to: user.email, mailer: "UserMailer", action: "welcome
 
 ## Redaction
 
-Password-reset, unlock and confirmation emails contain working token links. Anyone who can read the log could use them, so by default `Devise::Mailer` (and any subclass of it, matched by class ancestry) is logged with full metadata (to, subject, mailer, action, time, status) but the body is replaced with `[redacted by rails_mails]`. Support still sees "reset email sent at 14:02" without being handed an account takeover.
+Password-reset, unlock and confirmation emails contain working token links. Anyone who can read the log could use them, so by default `Devise::Mailer` and `Devise::Mailers::Helpers` (matched by ancestry, so any subclass of `Devise::Mailer` and any custom mailer that includes Devise's helpers) are logged with full metadata (to, subject, mailer, action, time, status) but the body is replaced with `[redacted by rails_mails]`. Support still sees "reset email sent at 14:02" without being handed an account takeover.
 
 Add your own mailers with `config.redact_mailers`, or use `config.redact` for finer cases such as magic links:
 
 ```ruby
-config.redact_mailers = ["Devise::Mailer", "MagicLinkMailer"]
+config.redact_mailers = ["Devise::Mailer", "Devise::Mailers::Helpers", "MagicLinkMailer"]
 config.redact = ->(message) { message.subject.to_s.include?("sign-in link") }
 ```
 
@@ -103,20 +115,20 @@ Everything is configured in `config/initializers/rails_mails.rb`. Nothing is sto
 | Option | Default | Description |
 |---|---|---|
 | `authorize` | `nil` | Required. `->(controller) { ... }`; the engine returns 403 unless it is truthy. |
-| `authorize_broadcasts` | falls back to `authorize` | Separate gate for composing, sending and cancelling broadcasts. |
+| `authorize_broadcasts` | falls back to `authorize` | Separate gate for composing, sending, cancelling, retrying and resuming broadcasts. Settings shows "same as authorize" when unset. |
 | `parent_controller` | `"ActionController::Base"` | Controller the engine inherits from (so `current_user` etc. are available). |
 | `current_admin` | calls `current_user` if the controller has it | `->(controller) { ... }` returning the admin record; used for "sent by". |
 | `admin_email` | `->(admin) { admin.email }` | Address used for "Send test to me". |
 | `log_suppressed` | `true` | Log mail suppressed with `perform_deliveries = false` as `suppressed`. |
 | `exclude` | `nil` | `->(message) { ... }`; skip logging when truthy. |
-| `redact_mailers` | `["Devise::Mailer"]` | Mailer classes (and subclasses) whose bodies are redacted. |
+| `redact_mailers` | `["Devise::Mailer", "Devise::Mailers::Helpers"]` | Mailer classes or modules whose bodies are redacted (matched by ancestry: subclasses and mailers including a listed module count). |
 | `redact` | `nil` | `->(message) { ... }`; redact the body when truthy. |
 | `recipient_class` | `nil` | Model name of your recipients, e.g. `"User"`. Required for broadcasts; also used to associate logs. |
 | `recipient_email_attribute` | `:email` | Attribute holding the email address. |
-| `table_names` | `{ mail_logs: "mail_logs", broadcasts: "mail_broadcasts", broadcast_recipients: "mail_broadcast_recipients" }` | Must match your migrations. |
+| `table_names` | `{ mail_logs: "mail_logs", broadcasts: "mail_broadcasts", broadcast_recipients: "mail_broadcast_recipients" }` | Must match the migration. |
 | `default_view` | `:text` | Default body tab in the log viewer (`:text` or `:html`). |
 | `html_preview` | `true` | Set `false` to hide the HTML view entirely. |
-| `block_remote_images` | `false` | Strip remote images from HTML previews. |
+| `block_remote_images` | `false` | Block remote images (and every other remote load) in HTML previews via a CSP: `default-src 'none'; img-src data:; style-src 'unsafe-inline'`. |
 | `per_page` | `50` | Rows per page. |
 | `senders` | `[]` | Allowed From addresses, e.g. `["Support <support@example.com>"]`. An empty list disables broadcasts. |
 | `merge_fields` | `->(_recipient) { {} }` | Returns a hash of Liquid variables for a recipient (values are coerced to strings). |
@@ -126,7 +138,7 @@ Everything is configured in `config/initializers/rails_mails.rb`. Nothing is sto
 | `permanent_delivery_errors` | `["Postmark::InactiveRecipientError", "Postmark::ApiInputError"]` | Exception class names meaning the provider rejected this recipient; marked failed, not retried. |
 | `ambiguous_delivery_errors` | `["Net::ReadTimeout", "Net::WriteTimeout", "Postmark::TimeoutError", "EOFError", "Errno::ECONNRESET", "Errno::EPIPE", "OpenSSL::SSL::SSLError"]` | Exception class names after which the provider may have accepted the mail; the recipient is left "unknown", never retried. |
 | `max_delivery_attempts` | `5` | Attempts before a recipient is marked failed. |
-| `retain_for` | `nil` | Purge logs older than this (e.g. `1.year`); `nil` keeps everything. |
+| `retain_for` | `nil` | Purge logs older than this; must be a Duration such as `90.days` or `1.year` (a bare Integer raises `ArgumentError`). `nil` keeps everything. |
 
 ## Broadcasts
 
@@ -162,7 +174,7 @@ config.liquid_environment = -> { TRMNL::Liquid.new }
 
 1. **Preview** resolves the recipients and shows the resolved count, unknown inputs, duplicates removed, recipients skipped by `broadcast_skip_if`, and the rendered email for the first recipient. **Send test to me** emails the rendered message to the current admin (not logged against the broadcast).
 2. **Send** requires typing the recipient count to confirm. `config.max_recipients` is a hard cap, enforced at preview and at send, as a guard against pasting the wrong list.
-3. A double-click or double-submit creates only one broadcast (the form carries an idempotency key).
+3. A double-click or double-submit creates only one broadcast (the form carries an idempotency key). The key is tied to the previewed content: if you go back, change the message or recipients and preview again, you get a new key, so the changed broadcast is sent rather than mistaken for a duplicate.
 4. A fan-out job enqueues one job per recipient on your ActiveJob adapter. Each email is `text/plain` with no layout, so it reads like a 1:1 message.
 
 Broadcasts need a **persistent ActiveJob backend** (Sidekiq, Solid Queue, GoodJob, ...). The default `:async` adapter keeps jobs in memory, so a restart loses them; `:inline` cannot schedule the delayed retries used for transient errors (the recipient is left `pending` with "retry not scheduled ... use Resume").
@@ -191,7 +203,7 @@ A missed email is better than a duplicate, so each recipient is a row in a ledge
 By default logs are kept forever. Set a retention window and schedule the rake task:
 
 ```ruby
-config.retain_for = 1.year
+config.retain_for = 1.year # a Duration, not an Integer
 ```
 
 ```bash
@@ -203,7 +215,7 @@ Schedule it with whatever you use (cron, sidekiq-cron, Solid Queue recurring tas
 ## Postmark notes
 
 - The provider message id is captured from the `X-PM-Message-Id` header (set by postmark-rails after a successful send) and stored in `provider_message_id`, so you can find the message in Postmark's activity feed.
-- The default `permanent_delivery_errors` and `ambiguous_delivery_errors` name Postmark exception classes. They are matched by name, so postmark-rails is not a dependency. Adjust them for other providers.
+- The default `permanent_delivery_errors`, and some of the `ambiguous_delivery_errors`, name Postmark exception classes. They are matched by name (including subclasses), so postmark-rails is not a dependency. Adjust them for other providers.
 - Message streams are a future feature. Broadcasts currently use your default (transactional) stream; a broadcast stream needs unsubscribe handling, which is not built yet.
 
 ## Development

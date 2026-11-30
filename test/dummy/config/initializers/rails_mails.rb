@@ -4,7 +4,7 @@ RailsMails.configure do |config|
   # ---- Access ----------------------------------------------------------
   # Required: the engine returns 403 unless this returns truthy. Receives the controller.
   # config.authorize = ->(controller) { controller.current_user&.admin? }
-  # Separate check for sending broadcasts (defaults to config.authorize).
+  # Separate check for sending broadcasts (nil means same as config.authorize).
   # config.authorize_broadcasts = nil
   # Controller the engine inherits from.
   # config.parent_controller = "ActionController::Base"
@@ -31,7 +31,7 @@ RailsMails.configure do |config|
   # config.default_view = :text
   # Allow sandboxed HTML previews.
   # config.html_preview = true
-  # Strip remote images from HTML previews.
+  # Block remote images (and all other remote loads) in HTML previews.
   # config.block_remote_images = false
   # Rows per page.
   # config.per_page = 50
@@ -60,7 +60,7 @@ RailsMails.configure do |config|
   # config.max_delivery_attempts = 5
 
   # ---- Retention -------------------------------------------------------
-  # Purge logs older than this (e.g. 1.year); nil keeps everything.
+  # Purge logs older than this Duration (e.g. 90.days or 1.year); nil keeps everything.
   # config.retain_for = nil
 
   # ---- Tables ----------------------------------------------------------
