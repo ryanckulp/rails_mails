@@ -21,6 +21,17 @@ class RailsMails::MailLogsControllerTest < ActionDispatch::IntegrationTest
     assert_operator response.body.index("Newer one"), :<, response.body.index("Older one")
   end
 
+  test "the mailer#action filter list is cached" do
+    make_log(mailer: "UserMailer", action: "welcome")
+    Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new) do
+      get "/admin/mails/mail_logs"
+      assert_match "UserMailer#welcome", response.body
+      make_log(mailer: "OrderMailer", action: "receipt")
+      get "/admin/mails/mail_logs"
+      assert_select "option", text: "OrderMailer#receipt", count: 0
+    end
+  end
+
   test "filters by q, to and status" do
     make_log(subject: "Warranty info", to: "a@x.com")
     make_log(subject: "Other", to: "b@x.com", status: "suppressed")

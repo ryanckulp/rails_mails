@@ -110,6 +110,17 @@ class CaptureTest < ActiveSupport::TestCase
     assert_nil RailsMails::DeliveryTracker.delivery_error(message)
   end
 
+  test "a to list longer than 255 characters is truncated at an address boundary" do
+    addresses = (1..30).map { |i| "person#{i}@example.com" }
+    mail = Mail.new(from: "a@x.com", to: addresses.join(", "), subject: "Many", body: "b")
+    mail.delivery_method :test
+    mail.deliver
+    to = RailsMails::MailLog.sole.to
+    assert_operator to.length, :<=, 255
+    assert to.split(", ").all? { |a| addresses.include?(a) }, to
+    assert_equal "person1@example.com", to.split(", ").first
+  end
+
   test "database failure never breaks delivery" do
     RailsMails::MailLog.stub(:create!, ->(*) { raise "db down" }) do
       assert_nothing_raised { TestMailer.welcome(@user).deliver_now }

@@ -6,6 +6,7 @@ module RailsMails
     def write(message, status:, error: nil)
       context = MessageContext.for(message)
       attrs = MessageSerializer.call(message, redacted: redact?(message, context))
+      attrs[:to] = truncate_addresses(attrs[:to])
       attrs.merge!(
         mailer: context&.mailer,
         action: context&.action,
@@ -23,6 +24,17 @@ module RailsMails
     rescue StandardError => e
       Rails.error.report(e, handled: true)
       nil
+    end
+
+    TO_LIMIT = 255
+
+    # `to` is an indexed string(255) column (portable across databases, including MySQL), so a
+    # very long recipient list is cut at the last whole address that fits. cc/bcc are text.
+    def truncate_addresses(value)
+      return value if value.nil? || value.length <= TO_LIMIT
+
+      cut = value[0, TO_LIMIT + 2].rindex(", ")
+      cut && cut.positive? ? value[0, cut] : value[0, TO_LIMIT]
     end
 
     def redact?(message, context)

@@ -4,18 +4,21 @@ class CreateRailsMailsTables < ActiveRecord::Migration[7.1]
       t.string :mailer
       t.string :action
       t.string :status, null: false, default: "delivered"
+      # `to` stays a string so it can be indexed portably (MySQL can't index text without a
+      # prefix length); rails_mails truncates it to 255 characters at an address boundary.
+      # cc, bcc and subject can be longer, so they are text.
       t.string :to
-      t.string :cc
-      t.string :bcc
+      t.text :cc
+      t.text :bcc
       t.string :from
       t.string :reply_to
-      t.string :subject
+      t.text :subject
       t.text :text_body, limit: 16_777_215
       t.text :html_body, limit: 16_777_215
       t.json :attachments
       t.string :message_id
       t.string :provider_message_id
-      t.references :recipient, polymorphic: true, index: false, foreign_key: false
+      t.references :recipient, polymorphic: true, type: :bigint, index: false, foreign_key: false
       t.references :broadcast, index: false, foreign_key: false
       t.text :error, limit: 16_777_215
       t.datetime :created_at, null: false
@@ -29,7 +32,7 @@ class CreateRailsMailsTables < ActiveRecord::Migration[7.1]
     add_index :mail_logs, :provider_message_id
 
     create_table :mail_broadcasts do |t|
-      t.string :subject
+      t.text :subject
       t.text :body, limit: 16_777_215
       t.string :from
       t.string :reply_to
@@ -46,7 +49,7 @@ class CreateRailsMailsTables < ActiveRecord::Migration[7.1]
 
     create_table :mail_broadcast_recipients do |t|
       t.references :broadcast, null: false, index: false, foreign_key: false
-      t.references :recipient, polymorphic: true, index: false, foreign_key: false
+      t.references :recipient, polymorphic: true, type: :bigint, index: false, foreign_key: false
       t.string :email
       t.string :status, null: false, default: "pending"
       t.text :error, limit: 16_777_215

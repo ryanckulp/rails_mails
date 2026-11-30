@@ -23,6 +23,12 @@ class RailsMails::MessageSerializerTest < ActiveSupport::TestCase
     assert_equal "Hi", r[:subject]
   end
 
+  test "addresses are stored downcased" do
+    m = Mail.new(to: "Jane <Jane@X.com>", cc: "C@x.com", bcc: "B@X.com", from: "S@X.com", reply_to: "R@X.com")
+    r = serialize(m)
+    assert_equal [ "jane@x.com", "c@x.com", "b@x.com", "s@x.com", "r@x.com" ], r.values_at(:to, :cc, :bcc, :from, :reply_to)
+  end
+
   test "derives text from html-only message" do
     m = Mail.new do
       to "a@x.com"

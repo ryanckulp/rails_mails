@@ -14,7 +14,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_29_230607) do
   create_table "mail_broadcast_recipients", force: :cascade do |t|
     t.integer "broadcast_id", null: false
     t.string "recipient_type"
-    t.integer "recipient_id"
+    t.bigint "recipient_id"
     t.string "email"
     t.string "status", default: "pending", null: false
     t.text "error", limit: 16777215
@@ -28,7 +28,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_29_230607) do
   end
 
   create_table "mail_broadcasts", force: :cascade do |t|
-    t.string "subject"
+    t.text "subject"
     t.text "body", limit: 16777215
     t.string "from"
     t.string "reply_to"
@@ -48,18 +48,18 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_29_230607) do
     t.string "action"
     t.string "status", default: "delivered", null: false
     t.string "to"
-    t.string "cc"
-    t.string "bcc"
+    t.text "cc"
+    t.text "bcc"
     t.string "from"
     t.string "reply_to"
-    t.string "subject"
+    t.text "subject"
     t.text "text_body", limit: 16777215
     t.text "html_body", limit: 16777215
     t.json "attachments"
     t.string "message_id"
     t.string "provider_message_id"
     t.string "recipient_type"
-    t.integer "recipient_id"
+    t.bigint "recipient_id"
     t.integer "broadcast_id"
     t.text "error", limit: 16777215
     t.datetime "created_at", null: false

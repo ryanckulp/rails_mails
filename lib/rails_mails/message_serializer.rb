@@ -31,9 +31,10 @@ module RailsMails
       }
     end
 
+    # Plain addresses, downcased so lookups can compare the column directly (and use its index).
     def addresses(message, field)
       list = Array(message[field]&.addrs).map(&:address).compact
-      list.empty? ? nil : list.join(", ")
+      list.empty? ? nil : list.join(", ").downcase
     end
 
     def html_body(message)

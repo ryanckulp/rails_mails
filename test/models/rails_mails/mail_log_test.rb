@@ -10,6 +10,15 @@ class RailsMails::MailLogTest < ActiveSupport::TestCase
     assert RailsMails::MailLog.sent?(to: "A@x.com", mailer: "UserMailer", action: "welcome", since: 1.day.ago)
     assert_not RailsMails::MailLog.sent?(to: "a@x.com", mailer: "UserMailer", action: "welcome", since: 1.day.from_now)
     assert_not RailsMails::MailLog.sent?(to: "z@x.com", mailer: "UserMailer", action: "welcome", since: 1.day.ago)
+    assert_not RailsMails::MailLog.sent?(to: " ", mailer: "UserMailer", action: "welcome", since: 1.day.ago)
+  end
+
+  test "to_address compares the stored (downcased) column directly so the to index is usable" do
+    log = create_log(to: "a@x.com")
+    multi = create_log(to: "b@x.com, a@x.com")
+    sql = RailsMails::MailLog.to_address("A@x.com").to_sql
+    assert_no_match(/LOWER\(/i, sql)
+    assert_equal [ log, multi ].sort_by(&:id), RailsMails::MailLog.to_address("A@x.com").order(:id).to_a
   end
 
   test "persisted rows are read-only" do

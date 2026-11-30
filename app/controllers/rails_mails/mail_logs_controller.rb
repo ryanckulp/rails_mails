@@ -11,7 +11,7 @@ module RailsMails
       logs = logs.where(created_at: ..to.end_of_day) if to
       @page = params[:page].to_s.to_i.clamp(1, 10_000)
       @logs, @has_next = helpers.rails_mails_pagination(logs, @page)
-      @mailer_actions = MailLog.distinct.order(:mailer, :action).pluck(:mailer, :action).map { |m, a| "#{m}##{a}" }
+      @mailer_actions = mailer_actions
     end
 
     def show
@@ -21,6 +21,13 @@ module RailsMails
     end
 
     private
+
+    # DISTINCT over the whole table is too slow to run on every page load.
+    def mailer_actions
+      Rails.cache.fetch("rails_mails/mailer_actions/#{MailLog.table_name}", expires_in: 10.minutes) do
+        MailLog.distinct.order(:mailer, :action).pluck(:mailer, :action).map { |m, a| "#{m}##{a}" }
+      end
+    end
 
     def parse_date(value)
       value.present? ? Date.iso8601(value.to_s) : nil
