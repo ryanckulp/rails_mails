@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_230607) do
+ActiveRecord::Schema[7.1].define(version: 2026_11_29_230607) do
   create_table "mail_broadcast_recipients", force: :cascade do |t|
     t.integer "broadcast_id", null: false
     t.string "recipient_type"

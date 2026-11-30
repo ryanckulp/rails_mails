@@ -48,7 +48,7 @@ class RailsMails::MessageSerializerTest < ActiveSupport::TestCase
     end
     m.add_file(filename: "report.pdf", content: "%PDF-bytes")
     r = serialize(m)
-    assert_equal [{ "filename" => "report.pdf", "content_type" => "application/pdf" }], r[:attachments]
+    assert_equal [ { "filename" => "report.pdf", "content_type" => "application/pdf" } ], r[:attachments]
     refute_includes r.to_s, "PDF-bytes"
   end
 

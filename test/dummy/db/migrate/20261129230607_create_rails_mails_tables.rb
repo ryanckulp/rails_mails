@@ -1,4 +1,4 @@
-class CreateRailsMailsTables < ActiveRecord::Migration[8.1]
+class CreateRailsMailsTables < ActiveRecord::Migration[7.1]
   def change
     create_table :mail_logs do |t|
       t.string :mailer
@@ -23,8 +23,8 @@ class CreateRailsMailsTables < ActiveRecord::Migration[8.1]
 
     add_index :mail_logs, :to
     add_index :mail_logs, :created_at
-    add_index :mail_logs, [:mailer, :action]
-    add_index :mail_logs, [:recipient_type, :recipient_id]
+    add_index :mail_logs, [ :mailer, :action ]
+    add_index :mail_logs, [ :recipient_type, :recipient_id ]
     add_index :mail_logs, :broadcast_id
     add_index :mail_logs, :provider_message_id
 
@@ -56,7 +56,7 @@ class CreateRailsMailsTables < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :mail_broadcast_recipients, [:broadcast_id, :recipient_type, :recipient_id], unique: true, name: "index_rails_mails_recipients_on_broadcast_and_recipient"
-    add_index :mail_broadcast_recipients, [:broadcast_id, :status]
+    add_index :mail_broadcast_recipients, [ :broadcast_id, :recipient_type, :recipient_id ], unique: true, name: "index_rails_mails_recipients_on_broadcast_and_recipient"
+    add_index :mail_broadcast_recipients, [ :broadcast_id, :status ]
   end
 end

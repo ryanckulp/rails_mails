@@ -64,7 +64,7 @@ RailsMails.configure do |config|
   # ---- Tables ----------------------------------------------------------
   # Must match the names used in the migration.
   config.recipient_class = "User"
-  config.senders = ["Support <support@example.com>"]
+  config.senders = [ "Support <support@example.com>" ]
   config.merge_fields = ->(u) { { "first_name" => u.first_name } }
   config.broadcast_skip_if = ->(u) { u.emails_off? && "emails off" }
 

@@ -160,7 +160,7 @@ class RailsMails::BroadcastsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference -> { B.count } do
       post "/admin/mails/broadcasts", params: form(idempotency_key: "k3", confirm_count: "5")
     end
-    assert_response :unprocessable_entity
+    assert_response 422
     assert_match "Confirmation count does not match", response.body
     assert_select "input[type=submit][value=Send]"
     assert_select "input[name=confirm_count]"

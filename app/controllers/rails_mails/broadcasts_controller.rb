@@ -38,7 +38,7 @@ module RailsMails
     rescue BroadcastSender::Invalid => e
       @errors = e.errors
       build_preview
-      render :new, status: :unprocessable_entity
+      render :new, status: 422
     end
 
     def test_send
